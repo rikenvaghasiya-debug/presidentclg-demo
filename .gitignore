@@ -13,10 +13,10 @@ ENV/
 *.log
 local_settings.py
 
-# Database
-db.sqlite3
+# Database (keep db.sqlite3 tracked so Render runs directly with SQLite)
 db.sqlite3-journal
-*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
 
 # Environment Variables
 .env
@@ -44,8 +44,7 @@ htmlcov/
 # Django Static
 staticfiles/
 
-# Uploaded Media
-media/
+# Uploaded Media (keep media/ tracked for Render deployment)
 
 # Backup
 *.bak
