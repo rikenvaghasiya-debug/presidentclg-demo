@@ -75,26 +75,64 @@ def _find_user_by_phone(phone_digits):
     return None
 
 
-def forgot_password_sms(request):
-    """Handle Forgot Password via Mobile Text Message (SMS OTP + Reset Link)."""
-    if request.method == 'POST':
-        mobile_raw = request.POST.get('phone', '').strip()
-        phone = normalize_phone(mobile_raw)
+def _find_user_and_phone(identifier):
+    """Resolve (User, 10-digit phone) from either an Email address or a 10-digit Mobile Number."""
+    identifier = (identifier or '').strip()
+    admin_phone = normalize_phone(getattr(settings, 'ADMIN_RESET_PHONE', '8160519816'))
 
+    if '@' in identifier:
+        user = User.objects.filter(email__iexact=identifier, is_active=True).order_by('id').first()
+        if not user:
+            tenant_by_email = Tenant.objects.filter(
+                email__iexact=identifier,
+                user__isnull=False,
+            ).select_related('user').first()
+            user = tenant_by_email.user if tenant_by_email else None
+        if not user:
+            return None, ''
+        tenant = Tenant.objects.filter(user=user).first()
+        phone = normalize_phone(tenant.phone) if (tenant and tenant.phone) else admin_phone
         if len(phone) != 10:
+            phone = admin_phone
+        return user, phone
+
+    phone = normalize_phone(identifier)
+    if len(phone) != 10:
+        return None, ''
+    return _find_user_by_phone(phone), phone
+
+
+def forgot_password_sms(request):
+    """Handle Forgot Password via Email or Mobile Number, delivering OTP & reset link via SMS."""
+    if request.method == 'POST':
+        identifier = (
+            request.POST.get('identifier')
+            or request.POST.get('phone')
+            or request.POST.get('email')
+            or ''
+        ).strip()
+
+        if not identifier:
             messages.error(
                 request,
-                'Please enter a valid 10-digit mobile number (for example: 81605 19816).'
+                'Please enter your registered Email or 10-digit Mobile Number (e.g. 81605 19816).'
             )
-            return render(request, 'custom_forgot_password.html', {'phone_value': mobile_raw})
+            return render(request, 'custom_forgot_password.html', {'identifier_value': identifier})
 
-        user = _find_user_by_phone(phone)
+        if '@' not in identifier and len(normalize_phone(identifier)) != 10:
+            messages.error(
+                request,
+                'Please enter a valid Email address or 10-digit Mobile Number (e.g. 81605 19816).'
+            )
+            return render(request, 'custom_forgot_password.html', {'identifier_value': identifier})
+
+        user, phone = _find_user_and_phone(identifier)
         if not user:
             messages.error(
                 request,
-                'No active account is registered with this mobile number.'
+                'No active account was found with that Email or Mobile Number.'
             )
-            return render(request, 'custom_forgot_password.html', {'phone_value': mobile_raw})
+            return render(request, 'custom_forgot_password.html', {'identifier_value': identifier})
 
         # Invalidate older unused OTPs for this user
         PasswordResetOTP.objects.filter(user=user, is_used=False).update(is_used=True)
@@ -137,7 +175,7 @@ def forgot_password_sms(request):
         else:
             messages.warning(
                 request,
-                f'SMS gateway not active ({sms_detail}). Use the verified OTP below or configure FAST2SMS_API_KEY / Twilio for carrier SMS.'
+                f'SMS gateway key is not set ({sms_detail}). Use the OTP or Reset Link below to complete your password reset.'
             )
         return redirect('password_reset_done')
 

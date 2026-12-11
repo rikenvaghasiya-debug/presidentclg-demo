@@ -186,9 +186,10 @@ class LocalSQLiteAndPDFExportTests(TestCase):
     def test_mobile_sms_forgot_password_otp_flow(self):
         from .models import PasswordResetOTP
 
+        # 1. Works with mobile number (e.g. 81605 19816)
         resp = self.client.post(
             reverse('password_reset'),
-            data={'phone': '81605 19816'},
+            data={'identifier': '81605 19816'},
         )
         self.assertRedirects(resp, reverse('password_reset_done'))
         otp_obj = PasswordResetOTP.objects.filter(
@@ -203,7 +204,42 @@ class LocalSQLiteAndPDFExportTests(TestCase):
             data={'otp': otp_obj.otp_code},
         )
         self.assertEqual(verify_resp.status_code, 302)
-        self.assertIn('/reset-password/', verify_resp['Location'])
+        reset_url = verify_resp['Location']
+        self.assertIn('/reset-password/', reset_url)
+
+        # 2. Works with any user's email -> resolves their phone, verifies OTP, resets password, and allows login
+        email_resp = self.client.post(
+            reverse('password_reset'),
+            data={'identifier': self.tenant_user.email},
+        )
+        self.assertRedirects(email_resp, reverse('password_reset_done'))
+        tenant_otp = PasswordResetOTP.objects.filter(
+            user=self.tenant_user,
+            phone=self.tenant.phone,
+            is_used=False,
+        ).first()
+        self.assertIsNotNone(tenant_otp)
+
+        verify_tenant = self.client.post(
+            reverse('password_reset_done'),
+            data={'otp': tenant_otp.otp_code},
+        )
+        self.assertEqual(verify_tenant.status_code, 302)
+        confirm_page = self.client.get(verify_tenant['Location'])
+        self.assertEqual(confirm_page.status_code, 200)
+        self.assertContains(confirm_page, 'toggleResetField')
+
+        set_pw = self.client.post(
+            verify_tenant['Location'],
+            data={'new_password1': 'NewStrongPass99!', 'new_password2': 'NewStrongPass99!'},
+        )
+        self.assertRedirects(set_pw, reverse('password_reset_complete'))
+
+        login_ok = self.client.post(
+            reverse('login'),
+            data={'username': self.tenant_user.username, 'password': 'NewStrongPass99!'},
+        )
+        self.assertRedirects(login_ok, reverse('tenant_dashboard'))
 
     def test_single_active_session_blocks_second_login(self):
         from django.test import Client
