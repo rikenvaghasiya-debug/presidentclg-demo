@@ -235,6 +235,10 @@ class LocalSQLiteAndPDFExportTests(TestCase):
         )
         self.assertRedirects(set_pw, reverse('password_reset_complete'))
 
+        complete_page = self.client.get(reverse('password_reset_complete'))
+        self.assertContains(complete_page, self.tenant_user.username)
+        self.assertContains(complete_page, self.tenant.phone)
+
         login_ok = self.client.post(
             reverse('login'),
             data={'username': self.tenant_user.username, 'password': 'NewStrongPass99!'},

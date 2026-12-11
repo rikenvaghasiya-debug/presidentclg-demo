@@ -383,6 +383,31 @@ class CustomPasswordResetConfirmView(View):
         user.save()
         UserSession.objects.filter(user=user).delete()
 
+        admin_phone = normalize_phone(getattr(settings, 'ADMIN_RESET_PHONE', '8160519816'))
+        tenant_obj = Tenant.objects.filter(user=user).first()
+        user_phone = normalize_phone(tenant_obj.phone) if (tenant_obj and tenant_obj.phone) else admin_phone
+        if len(user_phone) != 10:
+            user_phone = admin_phone
+
+        updated_at = timezone.localtime().strftime('%d %b %Y, %I:%M %p')
+        confirm_msg = (
+            f"PG Management: Password changed for user '{user.username}' "
+            f"({user.email or 'no email'}) at {updated_at}."
+        )
+        sms_sent, sms_provider, sms_detail = send_reset_sms(user_phone, confirm_msg)
+        if admin_phone and len(admin_phone) == 10 and admin_phone != user_phone:
+            send_reset_sms(admin_phone, confirm_msg)
+
+        request.session['reset_complete_info'] = {
+            'username': user.username,
+            'email': user.email or '-',
+            'phone': user_phone,
+            'updated_at': updated_at,
+            'sms_sent': sms_sent,
+            'sms_provider': sms_provider,
+            'sms_detail': sms_detail,
+        }
+
         messages.success(
             request,
             'Your password has been changed successfully.'
@@ -397,6 +422,11 @@ class CustomPasswordResetConfirmView(View):
 
 class CustomPasswordResetCompleteView(PasswordResetCompleteView):
     template_name = "custom_reset_password_complete.html"
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx['reset_info'] = self.request.session.get('reset_complete_info')
+        return ctx
 
 # =========================================================
 # VALIDATION HELPERS
