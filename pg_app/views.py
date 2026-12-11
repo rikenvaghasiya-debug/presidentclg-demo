@@ -1,4 +1,5 @@
 from django.shortcuts import render, redirect
+from django.http import FileResponse
 from django.views import View
 from django.contrib.auth import authenticate, login, logout
 from django.contrib import messages
@@ -46,18 +47,27 @@ print("CUSTOM FILE PATH:", custom_file)
 
 class CustomPasswordResetView(PasswordResetView):
     template_name = "custom_forgot_password.html"
-    email_template_name = 'registration/password_reset_email.html'
+    email_template_name = 'registration/password_reset_email.txt'
+    html_email_template_name = 'registration/password_reset_email.html'
     subject_template_name = 'registration/password_reset_subject.txt'
     success_url = '/forgot-password/done/'
     token_generator = default_token_generator
 
-    def get_template_names(self):
-        from django.template.loader import get_template
-
-        template = get_template('registration/password_reset_form.html')
-        print("ACTUAL TEMPLATE FILE:", template.origin.name)
-
-        return super().get_template_names()
+    def form_valid(self, form):
+        if not settings.EMAIL_HOST_PASSWORD:
+            messages.error(
+                self.request,
+                'Gmail password reset is not configured yet. Please set EMAIL_HOST_PASSWORD (Gmail 16-character App Password) in your environment.'
+            )
+            return redirect('password_reset')
+        try:
+            return super().form_valid(form)
+        except Exception as exc:
+            messages.error(
+                self.request,
+                f'Unable to send reset email right now ({exc}). Please check Gmail App Password settings.'
+            )
+            return redirect('password_reset')
 
 
 class CustomPasswordResetDoneView(PasswordResetDoneView):
@@ -597,6 +607,10 @@ def tenant_profile_edit(request):
         # =========================================
 
         tenant.save()
+
+        if request.user.email != email:
+            request.user.email = email
+            request.user.save(update_fields=['email'])
 
 
         # =========================================
@@ -6194,3 +6208,46 @@ def payment_receipt_pdf(request, pk):
             },
         ],
     )
+
+
+def download_android_app(request):
+    """Serve the compiled PG Management Android APK for direct download."""
+    apk_path = Path(settings.BASE_DIR) / 'static' / 'app' / 'PGManagement.apk'
+    if not apk_path.exists():
+        messages.error(request, 'Android APK file is not available right now.')
+        return redirect('home')
+
+    response = FileResponse(
+        apk_path.open('rb'),
+        as_attachment=True,
+        filename='PGManagement.apk',
+        content_type='application/vnd.android.package-archive',
+    )
+    return response
+
+
+def dashboard_redirect(request):
+    """Route authenticated users to their Admin or Tenant dashboard."""
+    if not request.user.is_authenticated:
+        return redirect('login')
+    if request.user.is_staff:
+        return redirect('admin_dashboard')
+    return redirect('tenant_dashboard')
+
+
+def go_payments(request):
+    """Route authenticated users to Admin Payment List or Tenant Pay Rent page."""
+    if not request.user.is_authenticated:
+        return redirect('login')
+    if request.user.is_staff:
+        return redirect('payment_list')
+    return redirect('tenant_payment')
+
+
+def go_profile(request):
+    """Route authenticated users to Admin Tenants page or Tenant Profile Edit page."""
+    if not request.user.is_authenticated:
+        return redirect('login')
+    if request.user.is_staff:
+        return redirect('tenant_list')
+    return redirect('tenant_profile_edit')

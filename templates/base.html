@@ -1351,14 +1351,51 @@
                 </li>
 
 
+                <li class="nav-item">
+
+                    <a
+                        class="nav-link"
+                        href="{% url 'download_android_app' %}"
+                    >
+
+                        <i class="bi bi-android2 me-1"></i>
+
+                        Android App
+
+                    </a>
+
+                </li>
+
+
                 {% if user.is_authenticated %}
+
+
+                    <!-- ================= DASHBOARD ================= -->
+
+                    <li class="nav-item">
+
+                        <a
+                            class="nav-link"
+                            href="{% url 'dashboard_redirect' %}"
+                        >
+
+                            <i class="bi bi-speedometer2 me-1"></i>
+
+                            Dashboard
+
+                        </a>
+
+                    </li>
 
 
                     <!-- ================= USER ================= -->
 
                     <li class="nav-item">
 
-                        <span class="nav-link welcome-user">
+                        <a
+                            class="nav-link welcome-user"
+                            href="{% url 'go_profile' %}"
+                        >
 
                             <i class="bi bi-person-circle"></i>
 
@@ -1366,7 +1403,7 @@
                                 {{ user.first_name|default:user.username }}
                             </span>
 
-                        </span>
+                        </a>
 
                     </li>
 

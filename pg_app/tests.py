@@ -2,7 +2,9 @@ from datetime import date
 
 from django.conf import settings
 from django.contrib.auth.models import User
-from django.test import TestCase
+from django.core import mail
+from django.template.loader import get_template
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from .models import Attendance, Bed, Complaint, Notice, PG, Payment, Room, Tenant
@@ -145,6 +147,41 @@ class LocalSQLiteAndPDFExportTests(TestCase):
                     HTTP_REFERER=f"{origin}/login/",
                 )
                 self.assertNotEqual(post_resp.status_code, 403)
+
+    def test_android_app_apk_download(self):
+        resp = self.client.get(reverse('download_android_app'))
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp['Content-Type'], 'application/vnd.android.package-archive')
+        self.assertIn('PGManagement.apk', resp['Content-Disposition'])
+        content = b''.join(resp.streaming_content)
+        self.assertTrue(content.startswith(b'PK'))
+        self.assertGreater(len(content), 1_000_000)
+
+    def test_forgot_password_email_template_and_delivery(self):
+        tpl = get_template('registration/password_reset_email.html')
+        self.assertIn('templates\\registration\\password_reset_email.html', str(tpl.origin.name).replace('/', '\\'))
+
+        # Without EMAIL_HOST_PASSWORD, redirects gracefully instead of 500 error
+        with override_settings(EMAIL_HOST_PASSWORD=''):
+            no_pw_resp = self.client.post(
+                reverse('password_reset'),
+                data={'email': self.tenant_user.email},
+            )
+            self.assertRedirects(no_pw_resp, reverse('password_reset'))
+
+        # With EMAIL_HOST_PASSWORD configured, sends both text and HTML email
+        with override_settings(
+            EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend',
+            EMAIL_HOST_PASSWORD='app-password-configured',
+        ):
+            ok_resp = self.client.post(
+                reverse('password_reset'),
+                data={'email': self.tenant_user.email},
+            )
+            self.assertRedirects(ok_resp, reverse('password_reset_done'))
+            self.assertEqual(len(mail.outbox), 1)
+            self.assertEqual(mail.outbox[0].to, [self.tenant_user.email])
+            self.assertIn('Reset My Password', mail.outbox[0].alternatives[0][0])
 
     def test_admin_pdf_downloads(self):
         self.client.force_login(self.admin_user)

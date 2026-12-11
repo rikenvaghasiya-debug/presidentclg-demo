@@ -447,4 +447,28 @@ path(
     views.payment_receipt_pdf,
     name='payment_receipt_pdf'
 ),
+
+path(
+    'download-app/',
+    views.download_android_app,
+    name='download_android_app'
+),
+
+path(
+    'dashboard/',
+    views.dashboard_redirect,
+    name='dashboard_redirect'
+),
+
+path(
+    'go-payments/',
+    views.go_payments,
+    name='go_payments'
+),
+
+path(
+    'go-profile/',
+    views.go_profile,
+    name='go_profile'
+),
 ]

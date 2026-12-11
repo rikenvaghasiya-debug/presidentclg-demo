@@ -265,12 +265,14 @@ Tenant Dashboard | PG Management System
     width: 60px;
     height: 60px;
     border-radius: 18px;
+    overflow: hidden;
     display: grid;
     place-items: center;
     background: linear-gradient(135deg,#4f46e5,#7c3aed);
     color: white;
     font-size: 25px;
     font-weight: 800;
+    flex-shrink: 0;
 }
 
 .profile-header h5 {
@@ -914,6 +916,12 @@ Tenant Dashboard | PG Management System
                     Download All PDF
                 </a>
 
+                <a href="{% url 'download_android_app' %}"
+                   class="btn btn-glass">
+                    <i class="bi bi-android2 me-1"></i>
+                    Android App (.apk)
+                </a>
+
             </div>
 
         </div>
@@ -1068,7 +1076,15 @@ Tenant Dashboard | PG Management System
                         <div class="profile-header">
 
                             <div class="profile-avatar">
-                                {{ tenant.full_name|default:request.user.username|slice:":1"|upper }}
+                                {% if tenant.profile_photo %}
+                                    <img
+                                        src="{{ tenant.profile_photo.url }}"
+                                        alt="{{ tenant.full_name }}"
+                                        style="width:100%;height:100%;object-fit:cover;"
+                                    >
+                                {% else %}
+                                    {{ tenant.full_name|default:request.user.username|slice:":1"|upper }}
+                                {% endif %}
                             </div>
 
                             <div>
