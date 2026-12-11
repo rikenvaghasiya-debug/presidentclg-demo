@@ -23,13 +23,25 @@ Attendance History
         </p>
     </div>
 
-    <a href="{% url 'tenant_dashboard' %}"
-       class="btn btn-secondary">
+    <div class="d-flex flex-wrap gap-2">
 
-        <i class="bi bi-arrow-left"></i>
-        Back to Dashboard
+        <a href="{% url 'tenant_attendance_pdf' %}"
+           class="btn btn-outline-danger">
 
-    </a>
+            <i class="bi bi-file-earmark-pdf-fill"></i>
+            Download PDF
+
+        </a>
+
+        <a href="{% url 'tenant_dashboard' %}"
+           class="btn btn-secondary">
+
+            <i class="bi bi-arrow-left"></i>
+            Back to Dashboard
+
+        </a>
+
+    </div>
 
 </div>
 

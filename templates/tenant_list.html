@@ -36,13 +36,25 @@ Tenant Management | PG Management System
     </div>
 
 
-    <a href="{% url 'tenant_add' %}"
-       class="btn btn-primary btn-lg px-4">
+    <div class="d-flex flex-wrap gap-2">
 
-        <i class="bi bi-person-plus me-1"></i>
-        Add Tenant
+        <a href="{% url 'tenant_list_pdf' %}"
+           class="btn btn-outline-danger btn-lg px-4">
 
-    </a>
+            <i class="bi bi-file-earmark-pdf-fill me-1"></i>
+            Download PDF
+
+        </a>
+
+        <a href="{% url 'tenant_add' %}"
+           class="btn btn-primary btn-lg px-4">
+
+            <i class="bi bi-person-plus me-1"></i>
+            Add Tenant
+
+        </a>
+
+    </div>
 
 </div>
 

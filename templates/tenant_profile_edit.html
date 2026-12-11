@@ -32,13 +32,25 @@ My Profile | PG Management
 
         </div>
 
-        <a href="{% url 'tenant_dashboard' %}"
-           class="btn btn-light border shadow-sm">
+        <div class="d-flex flex-wrap gap-2">
 
-            <i class="bi bi-arrow-left me-1"></i>
-            Back to Dashboard
+            <a href="{% url 'tenant_profile_pdf' %}"
+               class="btn btn-outline-danger shadow-sm">
 
-        </a>
+                <i class="bi bi-file-earmark-pdf-fill me-1"></i>
+                Download Info & PG PDF
+
+            </a>
+
+            <a href="{% url 'tenant_dashboard' %}"
+               class="btn btn-light border shadow-sm">
+
+                <i class="bi bi-arrow-left me-1"></i>
+                Back to Dashboard
+
+            </a>
+
+        </div>
 
     </div>
 

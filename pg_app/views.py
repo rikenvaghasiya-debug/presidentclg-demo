@@ -5,6 +5,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from .models import PG, Room, Bed, Tenant, Payment, Complaint, Notice, Attendance
 from .forms import RegisterForm
+from .pdf_utils import build_list_pdf, build_multi_section_pdf
 from django.db import models
 from django.utils import timezone
 from django.contrib.auth.views import (
@@ -5507,4 +5508,689 @@ def attendance_add(request):
         {
             'tenants': tenants
         }
+    )
+
+
+# =========================================================
+# PDF EXPORT HELPERS & VIEWS
+# =========================================================
+
+
+def _fmt_dt(value):
+    if not value:
+        return '-'
+    return timezone.localtime(value).strftime('%d %b %Y, %I:%M %p')
+
+
+def _fmt_date(value):
+    if not value:
+        return '-'
+    return value.strftime('%d %b %Y')
+
+
+def _require_staff_or_redirect(request, message):
+    if request.user.is_staff:
+        return None
+    messages.error(request, message)
+    return redirect('tenant_dashboard')
+
+
+def _pg_table_data():
+    pgs = PG.objects.prefetch_related('rooms').order_by('-created_at')
+    headers = ['PG Name', 'City', 'Address', 'Contact', 'Email', 'Rooms', 'Description']
+    col_ratios = [1.4, 1.0, 2.0, 1.1, 1.5, 0.7, 2.0]
+    rows = [
+        [
+            pg.name,
+            pg.city,
+            pg.address,
+            pg.contact_number,
+            pg.email or '-',
+            pg.rooms.count(),
+            pg.description or '-',
+        ]
+        for pg in pgs
+    ]
+    return pgs, headers, rows, col_ratios
+
+
+def _room_table_data():
+    rooms = Room.objects.select_related('pg').order_by('pg__name', 'room_number')
+    headers = ['PG Name', 'Room No', 'Floor', 'Room Type', 'Total Beds', 'Available Beds']
+    col_ratios = [1.8, 1.0, 0.8, 1.1, 1.0, 1.1]
+    rows = [
+        [
+            room.pg.name,
+            room.room_number,
+            room.floor,
+            room.room_type,
+            room.total_beds,
+            room.available_beds,
+        ]
+        for room in rooms
+    ]
+    return rooms, headers, rows, col_ratios
+
+
+def _bed_table_data():
+    beds = Bed.objects.select_related('room__pg', 'tenant').order_by(
+        'room__pg__name', 'room__room_number', 'bed_number'
+    )
+    headers = ['PG Name', 'Room No', 'Bed No', 'Status', 'Assigned Tenant']
+    col_ratios = [1.8, 1.0, 1.0, 1.1, 1.8]
+    rows = []
+    for bed in beds:
+        assigned = getattr(bed, 'tenant', None)
+        rows.append([
+            bed.room.pg.name,
+            bed.room.room_number,
+            bed.bed_number,
+            'Available' if bed.is_available else 'Occupied',
+            assigned.full_name if assigned else '-',
+        ])
+    return beds, headers, rows, col_ratios
+
+
+def _tenant_table_data():
+    tenants = Tenant.objects.select_related(
+        'user', 'bed__room__pg'
+    ).order_by('-created_at')
+    headers = [
+        'Full Name', 'Username', 'Email', 'Phone', 'Gender / DOB',
+        'Address', 'PG / Room / Bed', 'Joining Date', 'Rent / Deposit', 'Status'
+    ]
+    col_ratios = [1.3, 1.0, 1.6, 1.0, 1.1, 1.6, 1.6, 1.0, 1.2, 0.8]
+    rows = []
+    for t in tenants:
+        if t.bed:
+            allocation = (
+                f"{t.bed.room.pg.name} | "
+                f"Room {t.bed.room.room_number} | "
+                f"Bed {t.bed.bed_number}"
+            )
+        else:
+            allocation = 'Not Assigned'
+        gender_dob = f"{t.gender} / {_fmt_date(t.date_of_birth)}"
+        rent_info = f"Rs. {t.rent_amount} / Rs. {t.security_deposit}"
+        rows.append([
+            t.full_name,
+            t.user.username if t.user else '-',
+            t.email,
+            t.phone,
+            gender_dob,
+            t.address,
+            allocation,
+            _fmt_date(t.joining_date),
+            rent_info,
+            'Active' if t.is_active else 'Inactive',
+        ])
+    return tenants, headers, rows, col_ratios
+
+
+def _payment_table_data(queryset=None):
+    payments = queryset if queryset is not None else Payment.objects.select_related('tenant').order_by('-payment_date', '-id')
+    headers = ['Transaction ID', 'Tenant', 'Amount', 'Method', 'Status', 'Date', 'Description']
+    col_ratios = [1.5, 1.5, 1.0, 0.9, 0.9, 1.1, 1.8]
+    rows = [
+        [
+            p.transaction_id or '-',
+            p.tenant.full_name,
+            f"Rs. {p.amount}",
+            p.payment_method,
+            p.status,
+            _fmt_date(p.payment_date),
+            p.description or '-',
+        ]
+        for p in payments
+    ]
+    return payments, headers, rows, col_ratios
+
+
+def _complaint_table_data(queryset=None):
+    complaints = queryset if queryset is not None else Complaint.objects.select_related('tenant').order_by('-created_at')
+    headers = ['Tenant', 'Subject', 'Description', 'Priority', 'Status', 'Created', 'Resolved']
+    col_ratios = [1.3, 1.5, 2.2, 0.9, 1.0, 1.2, 1.2]
+    rows = [
+        [
+            c.tenant.full_name,
+            c.subject,
+            c.description,
+            c.priority,
+            c.status,
+            _fmt_dt(c.created_at),
+            _fmt_dt(c.resolved_at),
+        ]
+        for c in complaints
+    ]
+    return complaints, headers, rows, col_ratios
+
+
+def _notice_table_data(queryset=None):
+    notices = queryset if queryset is not None else Notice.objects.all().order_by('-created_at')
+    headers = ['Title', 'Message', 'Status', 'Created At']
+    col_ratios = [1.8, 3.5, 0.9, 1.4]
+    rows = [
+        [
+            n.title,
+            n.message,
+            'Active' if n.is_active else 'Inactive',
+            _fmt_dt(n.created_at),
+        ]
+        for n in notices
+    ]
+    return notices, headers, rows, col_ratios
+
+
+def _attendance_table_data(queryset=None):
+    records = queryset if queryset is not None else Attendance.objects.select_related('tenant').order_by('-date', 'tenant__full_name')
+    headers = ['Tenant', 'Date', 'Check-In', 'Check-Out', 'Status']
+    col_ratios = [2.0, 1.2, 1.5, 1.5, 1.0]
+    rows = [
+        [
+            r.tenant.full_name,
+            _fmt_date(r.date),
+            _fmt_dt(r.check_in),
+            _fmt_dt(r.check_out),
+            r.status,
+        ]
+        for r in records
+    ]
+    return records, headers, rows, col_ratios
+
+
+def _tenant_kv_sections(tenant, user):
+    user_pairs = [
+        ('Full Name', tenant.full_name),
+        ('Username', user.username),
+        ('Email', tenant.email),
+        ('Phone', tenant.phone),
+        ('Gender', tenant.gender),
+        ('Date of Birth', _fmt_date(tenant.date_of_birth)),
+        ('Address', tenant.address),
+        ('Joining Date', _fmt_date(tenant.joining_date)),
+        ('Account Status', 'Active' if tenant.is_active else 'Inactive'),
+    ]
+    rent_pairs = [
+        ('Monthly Rent', f"Rs. {tenant.rent_amount}"),
+        ('Security Deposit', f"Rs. {tenant.security_deposit}"),
+    ]
+    if tenant.bed and tenant.bed.room and tenant.bed.room.pg:
+        pg = tenant.bed.room.pg
+        pg_pairs = [
+            ('PG Name', pg.name),
+            ('City', pg.city),
+            ('PG Address', pg.address),
+            ('Contact Number', pg.contact_number),
+            ('PG Email', pg.email or '-'),
+            ('Description', pg.description or '-'),
+            ('Room Number', tenant.bed.room.room_number),
+            ('Floor', tenant.bed.room.floor),
+            ('Room Type', tenant.bed.room.room_type),
+            ('Bed Number', tenant.bed.bed_number),
+        ]
+    else:
+        pg_pairs = [
+            ('Allocation Status', 'No PG / Room / Bed assigned yet'),
+        ]
+    return [
+        {'kind': 'kv', 'title': 'User Information', 'pairs': user_pairs},
+        {'kind': 'kv', 'title': 'PG & Room Details', 'pairs': pg_pairs},
+        {'kind': 'kv', 'title': 'Rent & Security Details', 'pairs': rent_pairs},
+    ]
+
+
+@login_required
+def admin_dashboard_pdf(request):
+    denied = _require_staff_or_redirect(request, 'You are not authorized to download Admin reports.')
+    if denied:
+        return denied
+
+    today = timezone.localdate()
+    active_tenants = Tenant.objects.filter(is_active=True)
+    today_attendance = Attendance.objects.filter(date=today).select_related('tenant').order_by('tenant__full_name')
+    marked_ids = today_attendance.values_list('tenant_id', flat=True)
+    absent_tenants = active_tenants.exclude(id__in=marked_ids).order_by('full_name')
+
+    _, att_headers, att_rows, att_ratios = _attendance_table_data(today_attendance)
+    absent_rows = [
+        [t.full_name, t.phone, t.email, 'Not Marked']
+        for t in absent_tenants
+    ]
+
+    return build_multi_section_pdf(
+        filename=f"admin_dashboard_{today.isoformat()}.pdf",
+        title="Admin Dashboard & Today's Attendance Report",
+        subtitle=f"Daily operations report for {_fmt_date(today)}",
+        summary_items=[
+            ('Active Tenants', active_tenants.count()),
+            ('Present Today', today_attendance.filter(status='Present').count()),
+            ('Checked In', today_attendance.filter(check_in__isnull=False).count()),
+            ('Not Marked', absent_tenants.count()),
+        ],
+        sections=[
+            {
+                'kind': 'table',
+                'title': "Today's Attendance Records",
+                'headers': att_headers,
+                'rows': att_rows,
+                'col_ratios': att_ratios,
+            },
+            {
+                'kind': 'table',
+                'title': 'Active Tenants Not Marked Today',
+                'headers': ['Full Name', 'Phone', 'Email', 'Status'],
+                'rows': absent_rows,
+                'col_ratios': [2.0, 1.3, 2.2, 1.2],
+            },
+        ],
+    )
+
+
+@login_required
+def pg_list_pdf(request):
+    denied = _require_staff_or_redirect(request, 'You are not authorized to download PG Details.')
+    if denied:
+        return denied
+
+    pgs, headers, rows, col_ratios = _pg_table_data()
+    return build_list_pdf(
+        filename='pg_details_report.pdf',
+        title='PG Details Report',
+        subtitle='Complete directory of Paying Guest properties stored on localhost',
+        headers=headers,
+        rows=rows,
+        col_ratios=col_ratios,
+        summary_items=[
+            ('Total PGs', len(rows)),
+            ('Cities', pgs.values('city').distinct().count()),
+        ],
+        landscape_mode=True,
+        section_title='PG Properties',
+    )
+
+
+@login_required
+def room_list_pdf(request):
+    denied = _require_staff_or_redirect(request, 'You are not authorized to download Room Details.')
+    if denied:
+        return denied
+
+    rooms, headers, rows, col_ratios = _room_table_data()
+    total_beds = sum(r.total_beds for r in rooms)
+    avail_beds = sum(r.available_beds for r in rooms)
+    return build_list_pdf(
+        filename='rooms_report.pdf',
+        title='Room Management Report',
+        subtitle='All rooms, floors, types, and bed capacities',
+        headers=headers,
+        rows=rows,
+        col_ratios=col_ratios,
+        summary_items=[
+            ('Total Rooms', len(rows)),
+            ('Total Beds', total_beds),
+            ('Available Beds', avail_beds),
+        ],
+        section_title='Rooms List',
+    )
+
+
+@login_required
+def bed_list_pdf(request):
+    denied = _require_staff_or_redirect(request, 'You are not authorized to download Bed Details.')
+    if denied:
+        return denied
+
+    beds, headers, rows, col_ratios = _bed_table_data()
+    available = sum(1 for b in beds if b.is_available)
+    return build_list_pdf(
+        filename='beds_report.pdf',
+        title='Bed Management Report',
+        subtitle='Bed allocations and availability across all PGs',
+        headers=headers,
+        rows=rows,
+        col_ratios=col_ratios,
+        summary_items=[
+            ('Total Beds', len(rows)),
+            ('Available', available),
+            ('Occupied', len(rows) - available),
+        ],
+        section_title='Beds List',
+    )
+
+
+@login_required
+def tenant_list_pdf(request):
+    denied = _require_staff_or_redirect(request, 'You are not authorized to download User/Tenant Information.')
+    if denied:
+        return denied
+
+    tenants, headers, rows, col_ratios = _tenant_table_data()
+    active_count = sum(1 for t in tenants if t.is_active)
+    return build_list_pdf(
+        filename='tenants_user_information_report.pdf',
+        title='User & Tenant Information Report',
+        subtitle='Complete tenant profiles, contact details, room allocations, and rent details',
+        headers=headers,
+        rows=rows,
+        col_ratios=col_ratios,
+        summary_items=[
+            ('Total Tenants', len(rows)),
+            ('Active', active_count),
+            ('Inactive', len(rows) - active_count),
+        ],
+        landscape_mode=True,
+        section_title='Registered Tenants & User Information',
+    )
+
+
+@login_required
+def payment_list_pdf(request):
+    denied = _require_staff_or_redirect(request, 'You are not authorized to download Payment Reports.')
+    if denied:
+        return denied
+
+    payments, headers, rows, col_ratios = _payment_table_data()
+    paid_total = sum(p.amount for p in payments if p.status == 'Paid')
+    pending_count = sum(1 for p in payments if p.status != 'Paid')
+    return build_list_pdf(
+        filename='payments_report.pdf',
+        title='Payment Management Report',
+        subtitle='All recorded rent payments and transaction history',
+        headers=headers,
+        rows=rows,
+        col_ratios=col_ratios,
+        summary_items=[
+            ('Total Payments', len(rows)),
+            ('Total Paid Amount', f"Rs. {paid_total}"),
+            ('Pending Count', pending_count),
+        ],
+        landscape_mode=True,
+        section_title='Payment Transactions',
+    )
+
+
+@login_required
+def complaint_list_pdf(request):
+    denied = _require_staff_or_redirect(request, 'You are not authorized to download Complaint Reports.')
+    if denied:
+        return denied
+
+    complaints, headers, rows, col_ratios = _complaint_table_data()
+    resolved = sum(1 for c in complaints if c.status == 'Resolved')
+    return build_list_pdf(
+        filename='complaints_report.pdf',
+        title='Complaint Management Report',
+        subtitle='Tenant complaints, priorities, and resolution statuses',
+        headers=headers,
+        rows=rows,
+        col_ratios=col_ratios,
+        summary_items=[
+            ('Total Complaints', len(rows)),
+            ('Resolved', resolved),
+            ('Open', len(rows) - resolved),
+        ],
+        landscape_mode=True,
+        section_title='Complaints Log',
+    )
+
+
+@login_required
+def notice_list_pdf(request):
+    denied = _require_staff_or_redirect(request, 'You are not authorized to download Notices.')
+    if denied:
+        return denied
+
+    notices, headers, rows, col_ratios = _notice_table_data()
+    active = sum(1 for n in notices if n.is_active)
+    return build_list_pdf(
+        filename='notices_report.pdf',
+        title='Notices & Announcements Report',
+        subtitle='All PG notices and announcements',
+        headers=headers,
+        rows=rows,
+        col_ratios=col_ratios,
+        summary_items=[
+            ('Total Notices', len(rows)),
+            ('Active Notices', active),
+        ],
+        section_title='Notices List',
+    )
+
+
+@login_required
+def attendance_list_pdf(request):
+    denied = _require_staff_or_redirect(request, 'You are not authorized to download Attendance Reports.')
+    if denied:
+        return denied
+
+    records, headers, rows, col_ratios = _attendance_table_data()
+    present = sum(1 for r in records if r.status == 'Present')
+    return build_list_pdf(
+        filename='attendance_report.pdf',
+        title='Attendance History Report',
+        subtitle='Complete daily tenant check-in and check-out attendance log',
+        headers=headers,
+        rows=rows,
+        col_ratios=col_ratios,
+        summary_items=[
+            ('Total Records', len(rows)),
+            ('Present', present),
+            ('Absent', len(rows) - present),
+        ],
+        section_title='Attendance Records',
+    )
+
+
+@login_required
+def all_data_pdf(request):
+    denied = _require_staff_or_redirect(request, 'You are not authorized to download the full system backup PDF.')
+    if denied:
+        return denied
+
+    pgs, pg_h, pg_r, pg_c = _pg_table_data()
+    rooms, rm_h, rm_r, rm_c = _room_table_data()
+    beds, bd_h, bd_r, bd_c = _bed_table_data()
+    tenants, tn_h, tn_r, tn_c = _tenant_table_data()
+    payments, py_h, py_r, py_c = _payment_table_data()
+    complaints, cp_h, cp_r, cp_c = _complaint_table_data()
+    notices, nt_h, nt_r, nt_c = _notice_table_data()
+    attendance, at_h, at_r, at_c = _attendance_table_data()
+
+    return build_multi_section_pdf(
+        filename='pg_management_complete_data.pdf',
+        title='PG Management System - Complete Database PDF',
+        subtitle='All PG Details, Rooms, Beds, User/Tenant Info, Payments, Complaints, Notices, and Attendance',
+        summary_items=[
+            ('PGs', pgs.count()),
+            ('Rooms / Beds', f"{rooms.count()} / {beds.count()}"),
+            ('Tenants', tenants.count()),
+            ('Payments', payments.count()),
+        ],
+        landscape_mode=True,
+        sections=[
+            {'kind': 'table', 'title': '1. PG Details', 'headers': pg_h, 'rows': pg_r, 'col_ratios': pg_c},
+            {'kind': 'table', 'title': '2. Rooms', 'headers': rm_h, 'rows': rm_r, 'col_ratios': rm_c},
+            {'kind': 'table', 'title': '3. Beds', 'headers': bd_h, 'rows': bd_r, 'col_ratios': bd_c},
+            {'kind': 'table', 'title': '4. User & Tenant Information', 'headers': tn_h, 'rows': tn_r, 'col_ratios': tn_c},
+            {'kind': 'table', 'title': '5. Payments', 'headers': py_h, 'rows': py_r, 'col_ratios': py_c},
+            {'kind': 'table', 'title': '6. Complaints', 'headers': cp_h, 'rows': cp_r, 'col_ratios': cp_c},
+            {'kind': 'table', 'title': '7. Notices', 'headers': nt_h, 'rows': nt_r, 'col_ratios': nt_c},
+            {'kind': 'table', 'title': '8. Attendance Records', 'headers': at_h, 'rows': at_r, 'col_ratios': at_c},
+        ],
+    )
+
+
+@login_required
+def tenant_profile_pdf(request):
+    tenant = Tenant.objects.filter(user=request.user).select_related(
+        'user', 'bed__room__pg'
+    ).first()
+    if not tenant:
+        messages.error(request, 'Tenant profile not found.')
+        return redirect('tenant_dashboard')
+
+    return build_multi_section_pdf(
+        filename='my_user_information_and_pg_details.pdf',
+        title='My User Information & PG Details',
+        subtitle=f"Personal profile and accommodation details for {tenant.full_name}",
+        summary_items=[
+            ('Tenant', tenant.full_name),
+            ('Monthly Rent', f"Rs. {tenant.rent_amount}"),
+            ('Security Deposit', f"Rs. {tenant.security_deposit}"),
+            ('Status', 'Active' if tenant.is_active else 'Inactive'),
+        ],
+        sections=_tenant_kv_sections(tenant, request.user),
+    )
+
+
+@login_required
+def tenant_dashboard_pdf(request):
+    tenant = Tenant.objects.filter(user=request.user).select_related(
+        'user', 'bed__room__pg'
+    ).first()
+    if not tenant:
+        messages.error(request, 'Tenant profile not found.')
+        return redirect('tenant_dashboard')
+
+    payments_qs = Payment.objects.filter(tenant=tenant).order_by('-payment_date', '-id')
+    complaints_qs = Complaint.objects.filter(tenant=tenant).order_by('-created_at')
+    attendance_qs = Attendance.objects.filter(tenant=tenant).order_by('-date')
+    notices_qs = Notice.objects.filter(is_active=True).order_by('-created_at')
+
+    _, py_h, py_r, py_c = _payment_table_data(payments_qs)
+    _, cp_h, cp_r, cp_c = _complaint_table_data(complaints_qs)
+    _, at_h, at_r, at_c = _attendance_table_data(attendance_qs)
+    _, nt_h, nt_r, nt_c = _notice_table_data(notices_qs)
+
+    sections = _tenant_kv_sections(tenant, request.user) + [
+        {'kind': 'table', 'title': 'Payment History', 'headers': py_h, 'rows': py_r, 'col_ratios': py_c},
+        {'kind': 'table', 'title': 'My Complaints', 'headers': cp_h, 'rows': cp_r, 'col_ratios': cp_c},
+        {'kind': 'table', 'title': 'Attendance History', 'headers': at_h, 'rows': at_r, 'col_ratios': at_c},
+        {'kind': 'table', 'title': 'Active Notices', 'headers': nt_h, 'rows': nt_r, 'col_ratios': nt_c},
+    ]
+
+    return build_multi_section_pdf(
+        filename='my_pg_dashboard_summary.pdf',
+        title='My Complete PG Summary',
+        subtitle=f"User Information, PG Details, Payments, Complaints, Attendance & Notices for {tenant.full_name}",
+        summary_items=[
+            ('Payments', payments_qs.count()),
+            ('Complaints', complaints_qs.count()),
+            ('Attendance Days', attendance_qs.count()),
+            ('Active Notices', notices_qs.count()),
+        ],
+        sections=sections,
+    )
+
+
+@login_required
+def tenant_payments_pdf(request):
+    tenant = Tenant.objects.filter(user=request.user).first()
+    if not tenant:
+        messages.error(request, 'Tenant profile not found.')
+        return redirect('tenant_dashboard')
+
+    payments_qs = Payment.objects.filter(tenant=tenant).order_by('-payment_date', '-id')
+    payments, headers, rows, col_ratios = _payment_table_data(payments_qs)
+    paid_total = sum(p.amount for p in payments if p.status == 'Paid')
+
+    return build_list_pdf(
+        filename='my_payment_history.pdf',
+        title='My Payment History',
+        subtitle=f"Rent payment transactions for {tenant.full_name}",
+        headers=headers,
+        rows=rows,
+        col_ratios=col_ratios,
+        summary_items=[
+            ('Total Transactions', len(rows)),
+            ('Total Paid', f"Rs. {paid_total}"),
+            ('Monthly Rent', f"Rs. {tenant.rent_amount}"),
+        ],
+        section_title='Payment Transactions',
+    )
+
+
+@login_required
+def tenant_attendance_pdf(request):
+    tenant = Tenant.objects.filter(user=request.user).first()
+    if not tenant:
+        messages.error(request, 'Tenant profile not found.')
+        return redirect('tenant_dashboard')
+
+    attendance_qs = Attendance.objects.filter(tenant=tenant).order_by('-date')
+    records, headers, rows, col_ratios = _attendance_table_data(attendance_qs)
+    present_count = sum(1 for r in records if r.status == 'Present')
+
+    return build_list_pdf(
+        filename='my_attendance_history.pdf',
+        title='My Attendance History',
+        subtitle=f"Check-in and check-out records for {tenant.full_name}",
+        headers=headers,
+        rows=rows,
+        col_ratios=col_ratios,
+        summary_items=[
+            ('Total Days', len(rows)),
+            ('Present', present_count),
+            ('Absent', len(rows) - present_count),
+        ],
+        section_title='Attendance Log',
+    )
+
+
+@login_required
+def payment_receipt_pdf(request, pk):
+    qs = Payment.objects.select_related('tenant__bed__room__pg', 'tenant__user')
+    if request.user.is_staff:
+        payment = qs.filter(pk=pk).first()
+    else:
+        payment = qs.filter(pk=pk, tenant__user=request.user).first()
+
+    if not payment:
+        messages.error(request, 'Payment receipt not found.')
+        return redirect('payment_list' if request.user.is_staff else 'tenant_dashboard')
+
+    tenant = payment.tenant
+    if tenant.bed and tenant.bed.room and tenant.bed.room.pg:
+        pg_info = (
+            f"{tenant.bed.room.pg.name} - "
+            f"Room {tenant.bed.room.room_number}, Bed {tenant.bed.bed_number}"
+        )
+    else:
+        pg_info = 'Not Assigned'
+
+    txn = payment.transaction_id or f"PAY-{payment.pk}"
+    return build_multi_section_pdf(
+        filename=f"payment_receipt_{txn}.pdf",
+        title='Official Payment Receipt',
+        subtitle='Paying Guest Management System - Computer Generated Receipt',
+        summary_items=[
+            ('Transaction ID', txn),
+            ('Amount', f"Rs. {payment.amount}"),
+            ('Method', payment.payment_method),
+            ('Status', payment.status),
+        ],
+        sections=[
+            {
+                'kind': 'kv',
+                'title': 'Receipt & Payment Details',
+                'pairs': [
+                    ('Transaction ID', txn),
+                    ('Payment Date', _fmt_date(payment.payment_date)),
+                    ('Amount Paid', f"Rs. {payment.amount}"),
+                    ('Payment Method', payment.payment_method),
+                    ('Status', payment.status),
+                    ('Description', payment.description or 'Monthly PG Rent Payment'),
+                ],
+            },
+            {
+                'kind': 'kv',
+                'title': 'Tenant & PG Details',
+                'pairs': [
+                    ('Tenant Name', tenant.full_name),
+                    ('Email', tenant.email),
+                    ('Phone', tenant.phone),
+                    ('PG / Room / Bed', pg_info),
+                ],
+            },
+        ],
     )

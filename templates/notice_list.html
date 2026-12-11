@@ -34,13 +34,25 @@ Notice Management | PG Management
     </div>
 
 
-    <a href="{% url 'notice_add' %}"
-       class="btn btn-primary px-4">
+    <div class="d-flex flex-wrap gap-2">
 
-        <i class="bi bi-plus-circle me-1"></i>
-        Add Notice
+        <a href="{% url 'notice_list_pdf' %}"
+           class="btn btn-outline-danger px-4">
 
-    </a>
+            <i class="bi bi-file-earmark-pdf-fill me-1"></i>
+            Download PDF
+
+        </a>
+
+        <a href="{% url 'notice_add' %}"
+           class="btn btn-primary px-4">
+
+            <i class="bi bi-plus-circle me-1"></i>
+            Add Notice
+
+        </a>
+
+    </div>
 
 </div>
 

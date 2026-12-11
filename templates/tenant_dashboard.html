@@ -908,6 +908,12 @@ Tenant Dashboard | PG Management System
                     Security
                 </a>
 
+                <a href="{% url 'tenant_dashboard_pdf' %}"
+                   class="btn btn-glass">
+                    <i class="bi bi-file-earmark-pdf-fill me-1"></i>
+                    Download All PDF
+                </a>
+
             </div>
 
         </div>
@@ -1041,11 +1047,19 @@ Tenant Dashboard | PG Management System
 
                         </div>
 
-                        <a href="{% url 'tenant_profile_edit' %}"
-                           class="btn btn-sm btn-outline-primary">
-                            <i class="bi bi-pencil me-1"></i>
-                            Edit
-                        </a>
+                        <div class="d-flex gap-2">
+                            <a href="{% url 'tenant_profile_pdf' %}"
+                               class="btn btn-sm btn-outline-danger">
+                                <i class="bi bi-file-earmark-pdf-fill me-1"></i>
+                                PDF
+                            </a>
+
+                            <a href="{% url 'tenant_profile_edit' %}"
+                               class="btn btn-sm btn-outline-primary">
+                                <i class="bi bi-pencil me-1"></i>
+                                Edit
+                            </a>
+                        </div>
 
                     </div>
 
@@ -1123,6 +1137,12 @@ Tenant Dashboard | PG Management System
                             <h5>My Room & Bed</h5>
 
                         </div>
+
+                        <a href="{% url 'tenant_profile_pdf' %}"
+                           class="btn btn-sm btn-outline-danger">
+                            <i class="bi bi-file-earmark-pdf-fill me-1"></i>
+                            PG PDF
+                        </a>
 
                     </div>
 
@@ -1235,11 +1255,19 @@ Tenant Dashboard | PG Management System
                 <p>Track your check-in and check-out activity.</p>
             </div>
 
-            <a href="{% url 'tenant_attendance_history' %}"
-               class="btn btn-sm btn-outline-primary">
-                <i class="bi bi-clock-history me-1"></i>
-                History
-            </a>
+            <div class="d-flex gap-2">
+                <a href="{% url 'tenant_attendance_pdf' %}"
+                   class="btn btn-sm btn-outline-danger">
+                    <i class="bi bi-file-earmark-pdf-fill me-1"></i>
+                    PDF
+                </a>
+
+                <a href="{% url 'tenant_attendance_history' %}"
+                   class="btn btn-sm btn-outline-primary">
+                    <i class="bi bi-clock-history me-1"></i>
+                    History
+                </a>
+            </div>
         </div>
 
 
@@ -1704,11 +1732,19 @@ Tenant Dashboard | PG Management System
                 <p>Your recent rent payment records.</p>
             </div>
 
-            <a href="{% url 'tenant_payment' %}"
-               class="btn btn-sm btn-primary">
-                <i class="bi bi-plus-lg me-1"></i>
-                Make Payment
-            </a>
+            <div class="d-flex gap-2">
+                <a href="{% url 'tenant_payments_pdf' %}"
+                   class="btn btn-sm btn-outline-danger">
+                    <i class="bi bi-file-earmark-pdf-fill me-1"></i>
+                    PDF
+                </a>
+
+                <a href="{% url 'tenant_payment' %}"
+                   class="btn btn-sm btn-primary">
+                    <i class="bi bi-plus-lg me-1"></i>
+                    Make Payment
+                </a>
+            </div>
 
         </div>
 

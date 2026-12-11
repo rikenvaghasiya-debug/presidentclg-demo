@@ -36,14 +36,27 @@ Payment Management | PG Management System
         </div>
 
 
-        <a
-            href="{% url 'payment_add' %}"
-            class="btn btn-primary px-4">
+        <div class="d-flex flex-wrap gap-2">
 
-            <i class="bi bi-plus-circle-fill me-2"></i>
-            Add Payment
+            <a
+                href="{% url 'payment_list_pdf' %}"
+                class="btn btn-outline-danger px-4">
 
-        </a>
+                <i class="bi bi-file-earmark-pdf-fill me-2"></i>
+                Download PDF
+
+            </a>
+
+            <a
+                href="{% url 'payment_add' %}"
+                class="btn btn-primary px-4">
+
+                <i class="bi bi-plus-circle-fill me-2"></i>
+                Add Payment
+
+            </a>
+
+        </div>
 
     </div>
 
@@ -404,6 +417,16 @@ Payment Management | PG Management System
 
                 <!-- Actions -->
                 <div class="payment-actions">
+
+                    <a
+                        href="{% url 'payment_receipt_pdf' payment.id %}"
+                        class="btn btn-sm btn-outline-success">
+
+                        <i class="bi bi-file-earmark-pdf-fill me-1"></i>
+                        Receipt PDF
+
+                    </a>
+
 
                     <a
                         href="{% url 'payment_edit' payment.id %}"

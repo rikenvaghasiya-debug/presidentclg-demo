@@ -1,3 +1,164 @@
-from django.test import TestCase
+from datetime import date
 
-# Create your tests here.
+from django.conf import settings
+from django.contrib.auth.models import User
+from django.test import TestCase
+from django.urls import reverse
+
+from .models import Attendance, Bed, Complaint, Notice, PG, Payment, Room, Tenant
+
+
+class LocalSQLiteAndPDFExportTests(TestCase):
+    def setUp(self):
+        self.admin_user = User.objects.create_user(
+            username='admin_tester',
+            email='admin@example.com',
+            password='Password123!',
+            is_staff=True,
+        )
+        self.tenant_user = User.objects.create_user(
+            username='tenant_tester',
+            email='tenant@example.com',
+            password='Password123!',
+        )
+        self.other_user = User.objects.create_user(
+            username='other_tester',
+            email='other@example.com',
+            password='Password123!',
+        )
+
+        self.pg = PG.objects.create(
+            name='Sunrise PG',
+            address='123 Main Road',
+            city='Ahmedabad',
+            contact_number='9876543210',
+            email='sunrise@example.com',
+            description='Clean & safe PG accommodation',
+        )
+        self.room = Room.objects.create(
+            pg=self.pg,
+            room_number='101',
+            floor=1,
+            room_type='Double',
+            total_beds=2,
+            available_beds=1,
+        )
+        self.bed = Bed.objects.create(
+            room=self.room,
+            bed_number='B1',
+            is_available=False,
+        )
+        self.tenant = Tenant.objects.create(
+            user=self.tenant_user,
+            full_name='Aarav Patel',
+            email='tenant@example.com',
+            phone='9876501234',
+            gender='Male',
+            date_of_birth=date(2002, 5, 14),
+            address='Navrangpura, Ahmedabad',
+            bed=self.bed,
+            joining_date=date(2026, 1, 10),
+            rent_amount=8500,
+            security_deposit=5000,
+            is_active=True,
+        )
+        self.other_tenant = Tenant.objects.create(
+            user=self.other_user,
+            full_name='Other Tenant',
+            email='other@example.com',
+            phone='9876599999',
+            gender='Male',
+            address='Satellite, Ahmedabad',
+            joining_date=date(2026, 2, 1),
+            rent_amount=7000,
+            security_deposit=4000,
+            is_active=True,
+        )
+        self.payment = Payment.objects.create(
+            tenant=self.tenant,
+            amount=8500,
+            payment_method='UPI',
+            status='Paid',
+            description='Monthly rent',
+        )
+        self.complaint = Complaint.objects.create(
+            tenant=self.tenant,
+            subject='Wi-Fi speed slow',
+            description='Internet disconnects occasionally in Room 101',
+            priority='Medium',
+            status='Pending',
+        )
+        self.notice = Notice.objects.create(
+            title='Water Tank Cleaning',
+            message='Water supply will pause from 10 AM to 12 PM.',
+            is_active=True,
+        )
+        self.attendance = Attendance.objects.create(
+            tenant=self.tenant,
+            status='Present',
+        )
+
+    def _assert_valid_pdf_response(self, response):
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response['Content-Type'], 'application/pdf')
+        self.assertIn('attachment; filename=', response['Content-Disposition'])
+        self.assertTrue(response.content.startswith(b'%PDF-'))
+
+    def test_database_configured_for_local_sqlite(self):
+        db_cfg = settings.DATABASES['default']
+        self.assertEqual(db_cfg['ENGINE'], 'django.db.backends.sqlite3')
+        self.assertTrue((settings.BASE_DIR / 'db.sqlite3').exists())
+        self.assertIn('localhost', settings.ALLOWED_HOSTS)
+        self.assertIn('127.0.0.1', settings.ALLOWED_HOSTS)
+
+    def test_admin_pdf_downloads(self):
+        self.client.force_login(self.admin_user)
+        admin_routes = [
+            'admin_dashboard_pdf',
+            'pg_list_pdf',
+            'room_list_pdf',
+            'bed_list_pdf',
+            'tenant_list_pdf',
+            'payment_list_pdf',
+            'complaint_list_pdf',
+            'notice_list_pdf',
+            'attendance_list_pdf',
+            'all_data_pdf',
+        ]
+        for route in admin_routes:
+            with self.subTest(route=route):
+                resp = self.client.get(reverse(route))
+                self._assert_valid_pdf_response(resp)
+
+        receipt_resp = self.client.get(
+            reverse('payment_receipt_pdf', args=[self.payment.id])
+        )
+        self._assert_valid_pdf_response(receipt_resp)
+
+    def test_tenant_pdf_downloads(self):
+        self.client.force_login(self.tenant_user)
+        tenant_routes = [
+            'tenant_dashboard_pdf',
+            'tenant_profile_pdf',
+            'tenant_payments_pdf',
+            'tenant_attendance_pdf',
+        ]
+        for route in tenant_routes:
+            with self.subTest(route=route):
+                resp = self.client.get(reverse(route))
+                self._assert_valid_pdf_response(resp)
+
+        receipt_resp = self.client.get(
+            reverse('payment_receipt_pdf', args=[self.payment.id])
+        )
+        self._assert_valid_pdf_response(receipt_resp)
+
+    def test_tenant_cannot_access_admin_pdfs_or_other_receipts(self):
+        self.client.force_login(self.other_user)
+        resp = self.client.get(reverse('pg_list_pdf'))
+        self.assertRedirects(resp, reverse('tenant_dashboard'))
+
+        other_receipt = self.client.get(
+            reverse('payment_receipt_pdf', args=[self.payment.id])
+        )
+        self.assertRedirects(other_receipt, reverse('tenant_dashboard'))

@@ -254,6 +254,18 @@ Payment Successful | PG Management System
 
                         </a>
 
+
+                        <a
+                            href="{% url 'payment_receipt_pdf' payment.id %}"
+                            class="btn btn-outline-danger btn-lg px-4 rounded-pill"
+                        >
+
+                            <i class="bi bi-file-earmark-pdf-fill me-2"></i>
+
+                            Download PDF
+
+                        </a>
+
                     </div>
 
 

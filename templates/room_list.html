@@ -390,16 +390,31 @@ Room Management | PG Management System
         </div>
 
 
-        <a
-            href="{% url 'room_add' %}"
-            class="add-room-btn"
-        >
+        <div class="d-flex flex-wrap gap-2">
 
-            <i class="bi bi-plus-circle-fill"></i>
+            <a
+                href="{% url 'room_list_pdf' %}"
+                class="add-room-btn"
+            >
 
-            Add Room
+                <i class="bi bi-file-earmark-pdf-fill text-danger"></i>
 
-        </a>
+                Download PDF
+
+            </a>
+
+            <a
+                href="{% url 'room_add' %}"
+                class="add-room-btn"
+            >
+
+                <i class="bi bi-plus-circle-fill"></i>
+
+                Add Room
+
+            </a>
+
+        </div>
 
     </div>
 

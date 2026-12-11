@@ -353,4 +353,98 @@ path(
     views.tenant_make_payment,
     name='tenant_make_payment'
 ),
+
+# =========================
+# PDF DOWNLOAD ROUTES
+# =========================
+
+path(
+    'admin-dashboard/download-pdf/',
+    views.admin_dashboard_pdf,
+    name='admin_dashboard_pdf'
+),
+
+path(
+    'pg/download-pdf/',
+    views.pg_list_pdf,
+    name='pg_list_pdf'
+),
+
+path(
+    'rooms/download-pdf/',
+    views.room_list_pdf,
+    name='room_list_pdf'
+),
+
+path(
+    'beds/download-pdf/',
+    views.bed_list_pdf,
+    name='bed_list_pdf'
+),
+
+path(
+    'tenants/download-pdf/',
+    views.tenant_list_pdf,
+    name='tenant_list_pdf'
+),
+
+path(
+    'payments/download-pdf/',
+    views.payment_list_pdf,
+    name='payment_list_pdf'
+),
+
+path(
+    'complaints/download-pdf/',
+    views.complaint_list_pdf,
+    name='complaint_list_pdf'
+),
+
+path(
+    'notices/download-pdf/',
+    views.notice_list_pdf,
+    name='notice_list_pdf'
+),
+
+path(
+    'attendance/download-pdf/',
+    views.attendance_list_pdf,
+    name='attendance_list_pdf'
+),
+
+path(
+    'export/all-pdf/',
+    views.all_data_pdf,
+    name='all_data_pdf'
+),
+
+path(
+    'tenant-dashboard/download-pdf/',
+    views.tenant_dashboard_pdf,
+    name='tenant_dashboard_pdf'
+),
+
+path(
+    'tenant/profile/download-pdf/',
+    views.tenant_profile_pdf,
+    name='tenant_profile_pdf'
+),
+
+path(
+    'tenant-payment/download-pdf/',
+    views.tenant_payments_pdf,
+    name='tenant_payments_pdf'
+),
+
+path(
+    'tenant/attendance/download-pdf/',
+    views.tenant_attendance_pdf,
+    name='tenant_attendance_pdf'
+),
+
+path(
+    'payment/<int:pk>/receipt/pdf/',
+    views.payment_receipt_pdf,
+    name='payment_receipt_pdf'
+),
 ]
