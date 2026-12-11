@@ -111,6 +111,7 @@ class LocalSQLiteAndPDFExportTests(TestCase):
         self.assertIn('localhost', settings.ALLOWED_HOSTS)
         self.assertIn('127.0.0.1', settings.ALLOWED_HOSTS)
         self.assertIn('presidentclg-demo.onrender.com', settings.ALLOWED_HOSTS)
+        self.assertIn('presidentclg-pg-live.vercel.app', settings.ALLOWED_HOSTS)
 
     def test_admin_pdf_downloads(self):
         self.client.force_login(self.admin_user)
