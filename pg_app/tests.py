@@ -112,6 +112,39 @@ class LocalSQLiteAndPDFExportTests(TestCase):
         self.assertIn('127.0.0.1', settings.ALLOWED_HOSTS)
         self.assertIn('presidentclg-demo.onrender.com', settings.ALLOWED_HOSTS)
         self.assertIn('presidentclg-pg-live.vercel.app', settings.ALLOWED_HOSTS)
+        self.assertIn('https://*.vercel.app', settings.CSRF_TRUSTED_ORIGINS)
+        self.assertIn('https://*.onrender.com', settings.CSRF_TRUSTED_ORIGINS)
+
+    def test_vercel_and_render_csrf_origins_allow_post(self):
+        from django.test import Client
+
+        for origin in [
+            'https://presidentclg-pg-live.vercel.app',
+            'https://preview-abc123.vercel.app',
+            'https://presidentclg-demo.onrender.com',
+        ]:
+            with self.subTest(origin=origin):
+                csrf_client = Client(enforce_csrf_checks=True)
+                get_resp = csrf_client.get(
+                    reverse('login'),
+                    HTTP_HOST='presidentclg-demo.onrender.com',
+                    HTTP_X_FORWARDED_PROTO='https',
+                )
+                self.assertEqual(get_resp.status_code, 200)
+                csrf_token = csrf_client.cookies['csrftoken'].value
+                post_resp = csrf_client.post(
+                    reverse('login'),
+                    data={
+                        'csrfmiddlewaretoken': csrf_token,
+                        'username': self.tenant_user.username,
+                        'password': 'Password123!',
+                    },
+                    HTTP_HOST='presidentclg-demo.onrender.com',
+                    HTTP_X_FORWARDED_PROTO='https',
+                    HTTP_ORIGIN=origin,
+                    HTTP_REFERER=f"{origin}/login/",
+                )
+                self.assertNotEqual(post_resp.status_code, 403)
 
     def test_admin_pdf_downloads(self):
         self.client.force_login(self.admin_user)
