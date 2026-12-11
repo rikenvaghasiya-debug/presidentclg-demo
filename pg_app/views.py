@@ -4,11 +4,24 @@ from django.views import View
 from django.contrib.auth import authenticate, login, logout
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from .models import PG, Room, Bed, Tenant, Payment, Complaint, Notice, Attendance
+from .models import (
+    PG,
+    Room,
+    Bed,
+    Tenant,
+    Payment,
+    Complaint,
+    Notice,
+    Attendance,
+    UserSession,
+    PasswordResetOTP,
+)
 from .forms import RegisterForm
 from .pdf_utils import build_list_pdf, build_multi_section_pdf
+from .sms_utils import normalize_phone, send_reset_sms
 from django.db import models
 from django.utils import timezone
+from django.contrib.sessions.models import Session
 from django.contrib.auth.views import (
     PasswordResetView,
     PasswordResetDoneView,
@@ -17,10 +30,12 @@ from django.contrib.auth.views import (
 )
 from django.contrib.auth.tokens import default_token_generator
 from django.contrib.auth.models import User
-from django.utils.http import urlsafe_base64_decode
+from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
+from django.utils.encoding import force_bytes
 import re
+import secrets
 from decimal import Decimal, InvalidOperation
-from datetime import date
+from datetime import date, timedelta
 from django.template.loader import get_template
 from django.contrib.auth.views import PasswordResetView
 
@@ -43,6 +58,143 @@ print("CUSTOM FILE PATH:", custom_file)
 # ============================================================
 # FORGOT PASSWORD / PASSWORD RESET
 # ============================================================
+
+
+def _find_user_by_phone(phone_digits):
+    """Resolve User from a 10-digit mobile number (Tenant or Admin reset phone)."""
+    tenant = Tenant.objects.filter(
+        phone=phone_digits,
+        user__isnull=False,
+    ).select_related('user').first()
+    if tenant and tenant.user:
+        return tenant.user
+
+    admin_phone = normalize_phone(getattr(settings, 'ADMIN_RESET_PHONE', '8160519816'))
+    if phone_digits and phone_digits == admin_phone:
+        return User.objects.filter(is_staff=True, is_active=True).order_by('id').first()
+    return None
+
+
+def forgot_password_sms(request):
+    """Handle Forgot Password via Mobile Text Message (SMS OTP + Reset Link)."""
+    if request.method == 'POST':
+        mobile_raw = request.POST.get('phone', '').strip()
+        phone = normalize_phone(mobile_raw)
+
+        if len(phone) != 10:
+            messages.error(
+                request,
+                'Please enter a valid 10-digit mobile number (for example: 81605 19816).'
+            )
+            return render(request, 'custom_forgot_password.html', {'phone_value': mobile_raw})
+
+        user = _find_user_by_phone(phone)
+        if not user:
+            messages.error(
+                request,
+                'No active account is registered with this mobile number.'
+            )
+            return render(request, 'custom_forgot_password.html', {'phone_value': mobile_raw})
+
+        # Invalidate older unused OTPs for this user
+        PasswordResetOTP.objects.filter(user=user, is_used=False).update(is_used=True)
+
+        otp_code = f"{secrets.randbelow(900000) + 100000}"
+        PasswordResetOTP.objects.create(
+            user=user,
+            phone=phone,
+            otp_code=otp_code,
+        )
+
+        uidb64 = urlsafe_base64_encode(force_bytes(user.pk))
+        token = default_token_generator.make_token(user)
+        reset_path = f"/reset-password/{uidb64}/{token}/"
+        reset_url = request.build_absolute_uri(reset_path)
+
+        sms_text = (
+            f"PG Management Password Reset OTP: {otp_code}. "
+            f"Reset link: {reset_url}"
+        )
+        sms_sent, sms_provider, sms_detail = send_reset_sms(phone, sms_text)
+
+        request.session['sms_reset_phone'] = phone
+        request.session['sms_reset_user_id'] = user.pk
+        request.session['sms_reset_sent'] = sms_sent
+        request.session['sms_reset_provider'] = sms_provider
+        request.session['sms_reset_detail'] = sms_detail
+        if not sms_sent:
+            request.session['sms_reset_fallback_otp'] = otp_code
+            request.session['sms_reset_fallback_link'] = reset_url
+        else:
+            request.session.pop('sms_reset_fallback_otp', None)
+            request.session.pop('sms_reset_fallback_link', None)
+
+        if sms_sent:
+            messages.success(
+                request,
+                f'Password reset SMS sent to +91 {phone} via {sms_provider}.'
+            )
+        else:
+            messages.warning(
+                request,
+                f'SMS gateway not active ({sms_detail}). Use the verified OTP below or configure FAST2SMS_API_KEY / Twilio for carrier SMS.'
+            )
+        return redirect('password_reset_done')
+
+    return render(
+        request,
+        'custom_forgot_password.html',
+        {'default_phone': getattr(settings, 'ADMIN_RESET_PHONE', '8160519816')},
+    )
+
+
+def forgot_password_verify_otp(request):
+    """Verify 6-digit SMS OTP and redirect to password reset confirm screen."""
+    phone = request.session.get('sms_reset_phone', '')
+    user_id = request.session.get('sms_reset_user_id')
+    sms_sent = request.session.get('sms_reset_sent', False)
+    sms_provider = request.session.get('sms_reset_provider', '')
+    sms_detail = request.session.get('sms_reset_detail', '')
+    fallback_otp = request.session.get('sms_reset_fallback_otp', '')
+    fallback_link = request.session.get('sms_reset_fallback_link', '')
+
+    if request.method == 'POST':
+        entered_otp = request.POST.get('otp', '').strip()
+        if not user_id or not phone:
+            messages.error(request, 'Your reset session expired. Please enter your mobile number again.')
+            return redirect('password_reset')
+
+        cutoff = timezone.now() - timedelta(minutes=15)
+        otp_obj = PasswordResetOTP.objects.filter(
+            user_id=user_id,
+            phone=phone,
+            otp_code=entered_otp,
+            is_used=False,
+            created_at__gte=cutoff,
+        ).order_by('-created_at').first()
+
+        if not otp_obj:
+            messages.error(request, 'Invalid or expired 6-digit OTP. Please try again.')
+        else:
+            otp_obj.is_used = True
+            otp_obj.save(update_fields=['is_used'])
+            user = otp_obj.user
+            uidb64 = urlsafe_base64_encode(force_bytes(user.pk))
+            token = default_token_generator.make_token(user)
+            return redirect('password_reset_confirm', uidb64=uidb64, token=token)
+
+    return render(
+        request,
+        'custom_forgot_password_done.html',
+        {
+            'phone': phone,
+            'sms_sent': sms_sent,
+            'sms_provider': sms_provider,
+            'sms_detail': sms_detail,
+            'fallback_otp': fallback_otp,
+            'fallback_link': fallback_link,
+        },
+    )
 
 
 class CustomPasswordResetView(PasswordResetView):
@@ -191,6 +343,7 @@ class CustomPasswordResetConfirmView(View):
         # Change password
         user.set_password(password1)
         user.save()
+        UserSession.objects.filter(user=user).delete()
 
         messages.success(
             request,
@@ -1195,13 +1348,16 @@ def pg_add(request):
                 'pg_add.html'
             )
 
+        pg_image = request.FILES.get('image')
+
         PG.objects.create(
             name=name,
             address=address,
             city=city,
             contact_number=contact_number,
             email=email if email else None,
-            description=description if description else None
+            description=description if description else None,
+            image=pg_image if pg_image else None,
         )
 
         messages.success(
@@ -1413,6 +1569,9 @@ def pg_edit(request, pk):
         pg.contact_number = contact_number
         pg.email = email if email else None
         pg.description = description if description else None
+        pg_image = request.FILES.get('image')
+        if pg_image:
+            pg.image = pg_image
 
         pg.save()
 
@@ -1535,9 +1694,9 @@ def register_view(request):
 def login_view(request):
 
     if request.user.is_authenticated:
-        return redirect(
-            'home'
-        )
+        if request.user.is_staff:
+            return redirect('admin_dashboard')
+        return redirect('tenant_dashboard')
 
     if request.method == 'POST':
 
@@ -1583,9 +1742,30 @@ def login_view(request):
 
         if user is not None:
 
+            active_session = UserSession.objects.filter(user=user).first()
+            if active_session:
+                session_alive = Session.objects.filter(
+                    session_key=active_session.session_key,
+                    expire_date__gt=timezone.now(),
+                ).exists()
+                if session_alive and active_session.session_key != request.session.session_key:
+                    messages.error(
+                        request,
+                        'This account is already logged in on another device/session. You cannot log in twice at the same time—please log out from the active session first.'
+                    )
+                    return render(request, 'login.html')
+                if not session_alive:
+                    active_session.delete()
+
             login(
                 request,
                 user
+            )
+            if not request.session.session_key:
+                request.session.save()
+            UserSession.objects.update_or_create(
+                user=user,
+                defaults={'session_key': request.session.session_key},
             )
 
             messages.success(
@@ -1618,6 +1798,9 @@ def login_view(request):
 # =========================================================
 
 def logout_view(request):
+
+    if request.user.is_authenticated:
+        UserSession.objects.filter(user=request.user).delete()
 
     logout(request)
 

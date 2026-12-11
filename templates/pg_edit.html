@@ -374,7 +374,7 @@ Edit PG | PG Management System
                 </p>
 
 
-                <form method="POST">
+                <form method="POST" enctype="multipart/form-data">
 
                     {% csrf_token %}
 
@@ -542,6 +542,30 @@ Edit PG | PG Management System
                         <i class="bi bi-card-text"></i>
 
                         Additional Information
+
+                    </div>
+
+
+                    <div class="mb-3">
+
+                        <label class="form-label">
+                            PG Property Image
+                        </label>
+
+                        <div class="mb-2">
+                            <img src="{{ pg.get_image_url }}" alt="{{ pg.name }}" style="height:90px;width:150px;object-fit:cover;border-radius:10px;border:1px solid #e2e8f0;">
+                        </div>
+
+                        <input
+                            type="file"
+                            name="image"
+                            class="form-control"
+                            accept="image/*"
+                        >
+
+                        <div class="form-help">
+                            Upload a new photo to change this PG's image.
+                        </div>
 
                     </div>
 

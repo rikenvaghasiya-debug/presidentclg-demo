@@ -164,7 +164,7 @@ class LocalSQLiteAndPDFExportTests(TestCase):
         # Without EMAIL_HOST_PASSWORD, redirects gracefully instead of 500 error
         with override_settings(EMAIL_HOST_PASSWORD=''):
             no_pw_resp = self.client.post(
-                reverse('password_reset'),
+                reverse('password_reset_email'),
                 data={'email': self.tenant_user.email},
             )
             self.assertRedirects(no_pw_resp, reverse('password_reset'))
@@ -175,13 +175,86 @@ class LocalSQLiteAndPDFExportTests(TestCase):
             EMAIL_HOST_PASSWORD='app-password-configured',
         ):
             ok_resp = self.client.post(
-                reverse('password_reset'),
+                reverse('password_reset_email'),
                 data={'email': self.tenant_user.email},
             )
             self.assertRedirects(ok_resp, reverse('password_reset_done'))
             self.assertEqual(len(mail.outbox), 1)
             self.assertEqual(mail.outbox[0].to, [self.tenant_user.email])
             self.assertIn('Reset My Password', mail.outbox[0].alternatives[0][0])
+
+    def test_mobile_sms_forgot_password_otp_flow(self):
+        from .models import PasswordResetOTP
+
+        resp = self.client.post(
+            reverse('password_reset'),
+            data={'phone': '81605 19816'},
+        )
+        self.assertRedirects(resp, reverse('password_reset_done'))
+        otp_obj = PasswordResetOTP.objects.filter(
+            user=self.admin_user,
+            phone='8160519816',
+            is_used=False,
+        ).first()
+        self.assertIsNotNone(otp_obj)
+
+        verify_resp = self.client.post(
+            reverse('password_reset_done'),
+            data={'otp': otp_obj.otp_code},
+        )
+        self.assertEqual(verify_resp.status_code, 302)
+        self.assertIn('/reset-password/', verify_resp['Location'])
+
+    def test_single_active_session_blocks_second_login(self):
+        from django.test import Client
+
+        c1 = Client()
+        c2 = Client()
+
+        r1 = c1.post(
+            reverse('login'),
+            data={'username': self.tenant_user.username, 'password': 'Password123!'},
+        )
+        self.assertRedirects(r1, reverse('tenant_dashboard'))
+
+        # Second concurrent login attempt must be blocked
+        r2 = c2.post(
+            reverse('login'),
+            data={'username': self.tenant_user.username, 'password': 'Password123!'},
+        )
+        self.assertEqual(r2.status_code, 200)
+        self.assertContains(r2, 'already logged in')
+
+        # After logout from first client, second client can log in
+        c1.get(reverse('logout'))
+        r3 = c2.post(
+            reverse('login'),
+            data={'username': self.tenant_user.username, 'password': 'Password123!'},
+        )
+        self.assertRedirects(r3, reverse('tenant_dashboard'))
+
+    def test_pg_images_distinct_and_home_has_no_apk_link_and_sikka_payment(self):
+        pg2 = PG.objects.create(
+            name='Moonlight PG',
+            address='456 West Road',
+            city='Surat',
+            contact_number='9876543211',
+        )
+        self.assertNotEqual(self.pg.get_image_url(), pg2.get_image_url())
+
+        home_resp = self.client.get(reverse('home'))
+        self.assertEqual(home_resp.status_code, 200)
+        self.assertNotContains(home_resp, 'download-app')
+        self.assertNotContains(home_resp, 'Download Android App')
+
+        self.client.force_login(self.tenant_user)
+        pay_resp = self.client.post(
+            reverse('tenant_make_payment'),
+            data={'amount': '8500', 'payment_method': 'UPI', 'utr': 'UTR123456789'},
+        )
+        self.assertEqual(pay_resp.status_code, 200)
+        self.assertContains(pay_resp, 'Payment Successful!')
+        self.assertContains(pay_resp, 'success-sikka-coin')
 
     def test_admin_pdf_downloads(self):
         self.client.force_login(self.admin_user)

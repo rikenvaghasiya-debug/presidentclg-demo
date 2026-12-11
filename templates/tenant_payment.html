@@ -461,12 +461,86 @@
 
                             <a id="upiPayLink"
                                href="#"
-                               class="btn btn-outline-success mb-4">
+                               class="btn btn-outline-success mb-3">
 
                                 <i class="bi bi-phone me-2"></i>
                                 Open UPI App
 
                             </a>
+
+                            <!-- GOLD COIN (SIKKA) RIGHT-TO-LEFT TRANSFER ANIMATION -->
+                            <div id="sikkaStage" class="my-3 p-3 rounded-4 border" style="background:linear-gradient(135deg,#ecfdf5,#fefce8);border-color:#86efac !important;">
+                                <div class="d-flex justify-content-between align-items-center mb-2 small fw-bold">
+                                    <span class="text-success"><i class="bi bi-shield-check-fill me-1"></i>PG Vault</span>
+                                    <span class="text-warning-emphasis">Sikka (₹) Transfer</span>
+                                    <span class="text-primary"><i class="bi bi-qr-code me-1"></i>UPI Scan</span>
+                                </div>
+                                <div class="sikka-track">
+                                    <div class="sikka-vault"><i class="bi bi-bank2"></i></div>
+                                    <div id="sikkaCoin" class="sikka-coin">₹</div>
+                                    <div class="sikka-qr-origin"><i class="bi bi-upc-scan"></i></div>
+                                </div>
+                                <div id="sikkaGreenBanner" class="alert alert-success mt-3 mb-0 py-2 fw-bold d-none" style="background:#16a34a;color:#ffffff;border:none;border-radius:12px;">
+                                    <i class="bi bi-check-circle-fill me-2"></i>
+                                    Payment Successful! Gold Sikka transferred from Right to Left.
+                                </div>
+                                <button type="button" id="triggerSikkaBtn" class="btn btn-sm btn-success mt-2 px-3 rounded-pill">
+                                    <i class="bi bi-coin me-1"></i>
+                                    Verify QR Scan & Transfer Sikka
+                                </button>
+                            </div>
+
+                            <style>
+                                .sikka-track {
+                                    position: relative;
+                                    height: 54px;
+                                    border-radius: 999px;
+                                    background: linear-gradient(90deg, #dcfce7 0%, #fef9c3 50%, #e0e7ff 100%);
+                                    border: 2px dashed #22c55e;
+                                    display: flex;
+                                    align-items: center;
+                                    justify-content: space-between;
+                                    padding: 0 12px;
+                                    overflow: hidden;
+                                }
+                                .sikka-vault, .sikka-qr-origin {
+                                    width: 36px;
+                                    height: 36px;
+                                    border-radius: 50%;
+                                    display: flex;
+                                    align-items: center;
+                                    justify-content: center;
+                                    font-size: 16px;
+                                    z-index: 2;
+                                }
+                                .sikka-vault { background: #16a34a; color: #fff; }
+                                .sikka-qr-origin { background: #4f46e5; color: #fff; }
+                                .sikka-coin {
+                                    position: absolute;
+                                    right: 16px;
+                                    width: 40px;
+                                    height: 40px;
+                                    border-radius: 50%;
+                                    background: radial-gradient(circle at 30% 30%, #fef08a, #f59e0b 65%, #b45309 100%);
+                                    border: 2px solid #fde047;
+                                    color: #78350f;
+                                    font-weight: 900;
+                                    font-size: 20px;
+                                    display: flex;
+                                    align-items: center;
+                                    justify-content: center;
+                                    box-shadow: 0 4px 12px rgba(245, 158, 11, 0.45);
+                                    z-index: 3;
+                                }
+                                .sikka-coin.animate-rtl {
+                                    animation: sikkaMoveRTL 1.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+                                }
+                                @keyframes sikkaMoveRTL {
+                                    0% { right: 16px; transform: rotateY(0deg) scale(1); }
+                                    50% { transform: rotateY(540deg) scale(1.22); }
+                                    100% { right: calc(100% - 56px); transform: rotateY(1080deg) scale(1); }
+                                }
+                            </style>
 
 
                             <!-- UTR -->
@@ -1508,6 +1582,30 @@ document.addEventListener("DOMContentLoaded", function () {
 
     }
 
+
+    const triggerSikkaBtn = document.getElementById("triggerSikkaBtn");
+    const sikkaCoin = document.getElementById("sikkaCoin");
+    const sikkaGreenBanner = document.getElementById("sikkaGreenBanner");
+
+    function playSikkaAnimation() {
+        if (!sikkaCoin) return;
+        sikkaCoin.classList.remove("animate-rtl");
+        void sikkaCoin.offsetWidth;
+        sikkaCoin.classList.add("animate-rtl");
+        if (sikkaGreenBanner) {
+            sikkaGreenBanner.classList.add("d-none");
+            setTimeout(function () {
+                sikkaGreenBanner.classList.remove("d-none");
+            }, 1150);
+        }
+    }
+
+    if (triggerSikkaBtn) {
+        triggerSikkaBtn.addEventListener("click", playSikkaAnimation);
+    }
+    if (upiPayLink) {
+        upiPayLink.addEventListener("click", playSikkaAnimation);
+    }
 
     // =========================================================
     // FORM SUBMIT

@@ -246,6 +246,11 @@ EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
 DEFAULT_FROM_EMAIL = EMAIL_HOST_USER
 PASSWORD_RESET_TIMEOUT = 3600
 
+# Mobile SMS Password Reset & Single-Session Settings
+ADMIN_RESET_PHONE = os.environ.get("ADMIN_RESET_PHONE", "8160519816")
+SESSION_COOKIE_AGE = 60 * 60 * 24 * 30
+SESSION_SAVE_EVERY_REQUEST = True
+
 
 # ============================================================
 # ADMIN SITE

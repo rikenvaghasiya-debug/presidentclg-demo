@@ -31,25 +31,33 @@ Home | PG Management System
                     easy-to-use platform.
                 </p>
 
-                <!-- USER BUTTONS ONLY -->
+                <!-- ACTION BUTTONS -->
                 <div class="d-flex flex-wrap gap-3 mt-4">
-                    <a href="{% url 'register' %}"
-                       class="btn btn-light btn-custom px-4">
-                        <i class="bi bi-person-plus me-2"></i>
-                        Register
-                    </a>
+                    {% if user.is_authenticated %}
+                        <a href="{% url 'dashboard_redirect' %}"
+                           class="btn btn-light btn-custom px-4">
+                            <i class="bi bi-speedometer2 me-2"></i>
+                            Go to Dashboard
+                        </a>
 
-                    <a href="{% url 'login' %}"
-                       class="btn btn-outline-light btn-custom px-4">
-                        <i class="bi bi-box-arrow-in-right me-2"></i>
-                        Login
-                    </a>
+                        <a href="{% url 'go_profile' %}"
+                           class="btn btn-outline-light btn-custom px-4">
+                            <i class="bi bi-person-circle me-2"></i>
+                            My Profile
+                        </a>
+                    {% else %}
+                        <a href="{% url 'register' %}"
+                           class="btn btn-light btn-custom px-4">
+                            <i class="bi bi-person-plus me-2"></i>
+                            Register
+                        </a>
 
-                    <a href="{% url 'download_android_app' %}"
-                       class="btn btn-success btn-custom px-4">
-                        <i class="bi bi-android2 me-2"></i>
-                        Download Android App
-                    </a>
+                        <a href="{% url 'login' %}"
+                           class="btn btn-outline-light btn-custom px-4">
+                            <i class="bi bi-box-arrow-in-right me-2"></i>
+                            Login
+                        </a>
+                    {% endif %}
                 </div>
 
                 <!-- TRUST ITEMS -->

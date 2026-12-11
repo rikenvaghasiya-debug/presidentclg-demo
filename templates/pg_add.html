@@ -395,7 +395,7 @@ Add PG | PG Management System
                     </div>
 
 
-                    <form method="POST">
+                    <form method="POST" enctype="multipart/form-data">
 
                         {% csrf_token %}
 
@@ -549,6 +549,26 @@ Add PG | PG Management System
                             <i class="bi bi-card-text"></i>
 
                             Additional Information
+
+                        </div>
+
+
+                        <div class="mb-3">
+
+                            <label class="form-label">
+                                PG Property Image
+                            </label>
+
+                            <input
+                                type="file"
+                                name="image"
+                                class="form-control"
+                                accept="image/*"
+                            >
+
+                            <div class="form-help">
+                                Upload a unique photo for this PG (optional — a unique default property image is assigned automatically if left blank).
+                            </div>
 
                         </div>
 

@@ -33,16 +33,22 @@ urlpatterns = [
     ),
 path(
     'forgot-password/',
-    views.CustomPasswordResetView.as_view(
-        template_name='custom_forgot_password.html'
-    ),
+    views.forgot_password_sms,
     name='password_reset'
 ),
 
 path(
     'forgot-password/done/',
-    views.CustomPasswordResetDoneView.as_view(),
+    views.forgot_password_verify_otp,
     name='password_reset_done'
+),
+
+path(
+    'forgot-password/email/',
+    views.CustomPasswordResetView.as_view(
+        template_name='custom_forgot_password.html'
+    ),
+    name='password_reset_email'
 ),
 
 

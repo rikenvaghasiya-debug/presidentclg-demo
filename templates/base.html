@@ -1252,6 +1252,42 @@
             }
         }
 
+        .btn, button, .nav-link {
+            position: relative;
+            overflow: hidden;
+            transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease, background-color 0.22s ease !important;
+        }
+
+        .btn:active, button:active {
+            transform: scale(0.95) !important;
+        }
+
+        .btn:hover {
+            box-shadow: 0 8px 20px rgba(79, 70, 229, 0.22);
+        }
+
+        .pg-btn-ripple {
+            position: absolute;
+            border-radius: 50%;
+            transform: scale(0);
+            background: rgba(255, 255, 255, 0.45);
+            pointer-events: none;
+            animation: pgRippleWave 0.6s ease-out forwards;
+        }
+
+        @keyframes pgRippleWave {
+            to {
+                transform: scale(4);
+                opacity: 0;
+            }
+        }
+
+        .nav-active-pill {
+            color: #ffffff !important;
+            background: rgba(99, 102, 241, 0.32) !important;
+            border: 1px solid rgba(165, 180, 252, 0.35);
+        }
+
     </style>
 
 
@@ -1338,29 +1374,13 @@
                 <li class="nav-item">
 
                     <a
-                        class="nav-link"
+                        class="nav-link {% if request.resolver_match.url_name == 'home' %}nav-active-pill{% endif %}"
                         href="{% url 'home' %}"
                     >
 
                         <i class="bi bi-house-door me-1"></i>
 
                         Home
-
-                    </a>
-
-                </li>
-
-
-                <li class="nav-item">
-
-                    <a
-                        class="nav-link"
-                        href="{% url 'download_android_app' %}"
-                    >
-
-                        <i class="bi bi-android2 me-1"></i>
-
-                        Android App
 
                     </a>
 
@@ -1375,7 +1395,7 @@
                     <li class="nav-item">
 
                         <a
-                            class="nav-link"
+                            class="nav-link {% if 'dashboard' in request.resolver_match.url_name %}nav-active-pill{% endif %}"
                             href="{% url 'dashboard_redirect' %}"
                         >
 
@@ -1386,6 +1406,40 @@
                         </a>
 
                     </li>
+
+                    {% if user.is_staff %}
+                    <li class="nav-item">
+                        <a class="nav-link {% if 'pg_' in request.resolver_match.url_name %}nav-active-pill{% endif %}" href="{% url 'pg_list' %}">
+                            <i class="bi bi-building me-1"></i>PGs
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link {% if 'room_' in request.resolver_match.url_name %}nav-active-pill{% endif %}" href="{% url 'room_list' %}">
+                            <i class="bi bi-door-open me-1"></i>Rooms
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link {% if 'tenant_' in request.resolver_match.url_name %}nav-active-pill{% endif %}" href="{% url 'tenant_list' %}">
+                            <i class="bi bi-people me-1"></i>Tenants
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link {% if 'payment_' in request.resolver_match.url_name %}nav-active-pill{% endif %}" href="{% url 'payment_list' %}">
+                            <i class="bi bi-wallet2 me-1"></i>Payments
+                        </a>
+                    </li>
+                    {% else %}
+                    <li class="nav-item">
+                        <a class="nav-link {% if 'payment' in request.resolver_match.url_name %}nav-active-pill{% endif %}" href="{% url 'tenant_payment' %}">
+                            <i class="bi bi-qr-code-scan me-1"></i>Pay Rent
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link {% if 'attendance' in request.resolver_match.url_name %}nav-active-pill{% endif %}" href="{% url 'tenant_attendance_history' %}">
+                            <i class="bi bi-calendar-check me-1"></i>Attendance
+                        </a>
+                    </li>
+                    {% endif %}
 
 
                     <!-- ================= USER ================= -->
@@ -1600,6 +1654,42 @@
 
 <script
     src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js">
+</script>
+
+<script>
+document.addEventListener("click", function (e) {
+    const target = e.target.closest(".btn, button, .nav-link");
+    if (!target || target.disabled) return;
+    const rect = target.getBoundingClientRect();
+    const size = Math.max(rect.width, rect.height);
+    const ripple = document.createElement("span");
+    ripple.className = "pg-btn-ripple";
+    ripple.style.width = ripple.style.height = size + "px";
+    ripple.style.left = (e.clientX - rect.left - size / 2) + "px";
+    ripple.style.top = (e.clientY - rect.top - size / 2) + "px";
+    target.appendChild(ripple);
+    setTimeout(function () { ripple.remove(); }, 650);
+
+    try {
+        if (window.AudioContext || window.webkitAudioContext) {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!window._pgAudioCtx) window._pgAudioCtx = new Ctx();
+            const ctx = window._pgAudioCtx;
+            if (ctx.state === "suspended") ctx.resume();
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = "sine";
+            osc.frequency.setValueAtTime(520, ctx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(760, ctx.currentTime + 0.045);
+            gain.gain.setValueAtTime(0.03, ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.055);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start();
+            osc.stop(ctx.currentTime + 0.06);
+        }
+    } catch (_) {}
+});
 </script>
 
 

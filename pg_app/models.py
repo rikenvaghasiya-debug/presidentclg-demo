@@ -6,13 +6,31 @@ from django.contrib.auth.models import User
 
 
 class PG(models.Model):
+    DEFAULT_PG_IMAGES = [
+        "https://images.unsplash.com/photo-1560185008-b033106af5c3?auto=format&fit=crop&w=1000&q=85",
+        "https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=1000&q=85",
+        "https://images.unsplash.com/photo-1555854877-bab0e564b8d5?auto=format&fit=crop&w=1000&q=85",
+        "https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?auto=format&fit=crop&w=1000&q=85",
+        "https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?auto=format&fit=crop&w=1000&q=85",
+        "https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?auto=format&fit=crop&w=1000&q=85",
+        "https://images.unsplash.com/photo-1484154218962-a197022b5858?auto=format&fit=crop&w=1000&q=85",
+        "https://images.unsplash.com/photo-1595526114035-0d45ed16cfbf?auto=format&fit=crop&w=1000&q=85",
+    ]
+
     name = models.CharField(max_length=100)
     address = models.TextField()
     city = models.CharField(max_length=100)
     contact_number = models.CharField(max_length=10)
     email = models.EmailField(blank=True, null=True)
     description = models.TextField(blank=True, null=True)
+    image = models.ImageField(upload_to='pg_images/', blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    def get_image_url(self):
+        if self.image:
+            return self.image.url
+        idx = (self.id or 0) % len(self.DEFAULT_PG_IMAGES)
+        return self.DEFAULT_PG_IMAGES[idx]
 
     def __str__(self):
         return self.name
@@ -272,3 +290,31 @@ class Attendance(models.Model):
 
     def __str__(self):
         return f"{self.tenant.full_name} - {self.date}"
+
+
+class UserSession(models.Model):
+    user = models.OneToOneField(
+        User,
+        on_delete=models.CASCADE,
+        related_name='active_session'
+    )
+    session_key = models.CharField(max_length=40)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"{self.user.username} - {self.session_key}"
+
+
+class PasswordResetOTP(models.Model):
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='reset_otps'
+    )
+    phone = models.CharField(max_length=15)
+    otp_code = models.CharField(max_length=6)
+    created_at = models.DateTimeField(auto_now_add=True)
+    is_used = models.BooleanField(default=False)
+
+    def __str__(self):
+        return f"{self.user.username} ({self.phone}) - {self.otp_code}"
