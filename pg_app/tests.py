@@ -273,7 +273,7 @@ class LocalSQLiteAndPDFExportTests(TestCase):
         )
         self.assertRedirects(r3, reverse('tenant_dashboard'))
 
-    def test_pg_images_distinct_and_home_has_no_apk_link_and_sikka_payment(self):
+    def test_pg_images_distinct_and_home_shows_live_data_and_apk_link_and_sikka_payment(self):
         pg2 = PG.objects.create(
             name='Moonlight PG',
             address='456 West Road',
@@ -284,8 +284,12 @@ class LocalSQLiteAndPDFExportTests(TestCase):
 
         home_resp = self.client.get(reverse('home'))
         self.assertEqual(home_resp.status_code, 200)
-        self.assertNotContains(home_resp, 'download-app')
-        self.assertNotContains(home_resp, 'Download Android App')
+        self.assertContains(home_resp, self.pg.name)
+        self.assertContains(home_resp, pg2.name)
+        self.assertContains(home_resp, self.room.room_number)
+        self.assertContains(home_resp, self.notice.title)
+        self.assertContains(home_resp, reverse('download_android_app'))
+        self.assertContains(home_resp, 'Download PGManagement.apk')
 
         self.client.force_login(self.tenant_user)
         pay_resp = self.client.post(
@@ -295,6 +299,21 @@ class LocalSQLiteAndPDFExportTests(TestCase):
         self.assertEqual(pay_resp.status_code, 200)
         self.assertContains(pay_resp, 'Payment Successful!')
         self.assertContains(pay_resp, 'success-sikka-coin')
+
+    def test_admin_download_db_snapshot_permissions(self):
+        # Tenant must not download raw sqlite db
+        self.client.force_login(self.tenant_user)
+        denied_resp = self.client.get(reverse('admin_download_db'))
+        self.assertRedirects(denied_resp, reverse('tenant_dashboard'))
+
+        # Admin can download consistent sqlite db snapshot
+        self.client.force_login(self.admin_user)
+        ok_resp = self.client.get(reverse('admin_download_db'))
+        self.assertEqual(ok_resp.status_code, 200)
+        self.assertEqual(ok_resp['Content-Type'], 'application/x-sqlite3')
+        self.assertIn('db.sqlite3', ok_resp['Content-Disposition'])
+        content = b''.join(ok_resp.streaming_content)
+        self.assertTrue(content.startswith(b'SQLite format 3\x00'))
 
     def test_admin_pdf_downloads(self):
         self.client.force_login(self.admin_user)

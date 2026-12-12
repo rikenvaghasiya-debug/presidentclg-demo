@@ -32,8 +32,12 @@ from django.contrib.auth.tokens import default_token_generator
 from django.contrib.auth.models import User
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from django.utils.encoding import force_bytes
+import io
+import os
 import re
 import secrets
+import sqlite3
+import tempfile
 from decimal import Decimal, InvalidOperation
 from datetime import date, timedelta
 from django.template.loader import get_template
@@ -563,7 +567,66 @@ def validate_date_not_future(value, field_name='Date'):
 # =========================================================
 
 def home(request):
-    return render(request,'home.html')
+    pgs = PG.objects.prefetch_related('rooms', 'rooms__beds').order_by('-id')
+    pg_cards = []
+    for pg in pgs:
+        pg_rooms = list(pg.rooms.all())
+        pg_total_beds = sum(room.total_beds for room in pg_rooms)
+        pg_avail_beds = sum(room.available_beds for room in pg_rooms)
+        pg_cards.append({
+            'obj': pg,
+            'image_url': pg.get_image_url(),
+            'room_count': len(pg_rooms),
+            'total_beds': pg_total_beds,
+            'available_beds': pg_avail_beds,
+        })
+
+    rooms_list = Room.objects.select_related('pg').order_by('pg__name', 'room_number')
+    notices_list = Notice.objects.filter(is_active=True).order_by('-created_at')[:6]
+
+    total_beds = Bed.objects.count()
+    available_beds = Bed.objects.filter(is_available=True).count()
+    occupied_beds = max(total_beds - available_beds, 0)
+
+    apk_path = Path(settings.BASE_DIR) / 'static' / 'app' / 'PGManagement.apk'
+    apk_available = apk_path.exists()
+    apk_size_mb = round(apk_path.stat().st_size / (1024 * 1024), 1) if apk_available else 0
+
+    recent_tenants = []
+    recent_payments = []
+    my_tenant = None
+    if request.user.is_authenticated:
+        if request.user.is_staff:
+            recent_tenants = Tenant.objects.filter(is_active=True).select_related(
+                'bed__room__pg'
+            ).order_by('-id')[:6]
+            recent_payments = Payment.objects.select_related('tenant').order_by(
+                '-payment_date', '-id'
+            )[:6]
+        else:
+            my_tenant = Tenant.objects.filter(user=request.user).select_related(
+                'bed__room__pg'
+            ).first()
+
+    context = {
+        'pg_cards': pg_cards,
+        'rooms_list': rooms_list[:8],
+        'notices_list': notices_list,
+        'pg_count': len(pg_cards),
+        'room_count': Room.objects.count(),
+        'total_beds': total_beds,
+        'available_beds': available_beds,
+        'occupied_beds': occupied_beds,
+        'active_tenants_count': Tenant.objects.filter(is_active=True).count(),
+        'paid_payments_count': Payment.objects.filter(status='Paid').count(),
+        'active_notices_count': Notice.objects.filter(is_active=True).count(),
+        'apk_available': apk_available,
+        'apk_size_mb': apk_size_mb,
+        'recent_tenants': recent_tenants,
+        'recent_payments': recent_payments,
+        'my_tenant': my_tenant,
+    }
+    return render(request, 'home.html', context)
 
 
 # =========================================================
@@ -6473,6 +6536,57 @@ def download_android_app(request):
         as_attachment=True,
         filename='PGManagement.apk',
         content_type='application/vnd.android.package-archive',
+    )
+    return response
+
+
+@login_required
+def admin_download_db(request):
+    """Allow staff admins to download a consistent SQLite snapshot (db.sqlite3) for localhost sync."""
+    denied = _require_staff_or_redirect(
+        request,
+        'You are not authorized to download the live SQLite database.',
+    )
+    if denied:
+        return denied
+
+    db_path = Path(settings.DATABASES['default']['NAME'])
+    if str(db_path) == ':memory:' or not db_path.exists():
+        fallback_path = Path(settings.BASE_DIR) / 'db.sqlite3'
+        db_path = fallback_path
+
+    if not db_path.exists():
+        messages.error(request, 'Database file not found.')
+        return redirect('admin_dashboard')
+
+    tmp_file = tempfile.NamedTemporaryFile(delete=False, suffix='.sqlite3')
+    tmp_path = tmp_file.name
+    tmp_file.close()
+
+    src_conn = None
+    dst_conn = None
+    try:
+        src_conn = sqlite3.connect(str(db_path))
+        dst_conn = sqlite3.connect(tmp_path)
+        src_conn.backup(dst_conn)
+    finally:
+        if dst_conn:
+            dst_conn.close()
+        if src_conn:
+            src_conn.close()
+
+    with open(tmp_path, 'rb') as f:
+        data = f.read()
+    try:
+        os.remove(tmp_path)
+    except OSError:
+        pass
+
+    response = FileResponse(
+        io.BytesIO(data),
+        as_attachment=True,
+        filename='db.sqlite3',
+        content_type='application/x-sqlite3',
     )
     return response
 

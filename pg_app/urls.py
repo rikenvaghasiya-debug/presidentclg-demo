@@ -425,6 +425,12 @@ path(
 ),
 
 path(
+    'admin-dashboard/download-db/',
+    views.admin_download_db,
+    name='admin_download_db'
+),
+
+path(
     'tenant-dashboard/download-pdf/',
     views.tenant_dashboard_pdf,
     name='tenant_dashboard_pdf'

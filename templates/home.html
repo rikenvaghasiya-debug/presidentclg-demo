@@ -64,17 +64,17 @@ Home | PG Management System
                 <div class="hero-trust mt-4">
                     <span>
                         <i class="bi bi-check-circle-fill"></i>
-                        Easy to Use
+                        {{ pg_count }} PG Properties
+                    </span>
+
+                    <span>
+                        <i class="bi bi-door-open-fill"></i>
+                        {{ available_beds }} / {{ total_beds }} Beds Available
                     </span>
 
                     <span>
                         <i class="bi bi-shield-check"></i>
-                        Secure Access
-                    </span>
-
-                    <span>
-                        <i class="bi bi-phone"></i>
-                        Mobile Friendly
+                        SQLite Synced (Localhost • Render • Vercel)
                     </span>
                 </div>
             </div>
@@ -115,59 +115,351 @@ Home | PG Management System
 </section>
 
 
-<!-- ==================== QUICK FEATURES ==================== -->
+<!-- ==================== QUICK LIVE STATS ==================== -->
 <section class="home-stats-section">
     <div class="container">
         <div class="row g-3 g-lg-4">
 
             <div class="col-6 col-lg-3">
-                <div class="home-stat-card">
+                <a href="#live-pgs" class="home-stat-card text-decoration-none">
                     <div class="home-stat-icon primary">
                         <i class="bi bi-house-door"></i>
                     </div>
                     <div>
-                        <span>Your Space</span>
-                        <h4>PG Details</h4>
+                        <span>PG Properties</span>
+                        <h4>{{ pg_count }} Registered PGs</h4>
                     </div>
-                </div>
+                </a>
             </div>
 
             <div class="col-6 col-lg-3">
-                <div class="home-stat-card">
+                <a href="#live-rooms" class="home-stat-card text-decoration-none">
                     <div class="home-stat-icon success">
                         <i class="bi bi-door-open"></i>
                     </div>
                     <div>
-                        <span>Your Room</span>
-                        <h4>Room Details</h4>
+                        <span>Rooms &amp; Beds</span>
+                        <h4>{{ room_count }} Rooms • {{ available_beds }}/{{ total_beds }} Free</h4>
                     </div>
-                </div>
+                </a>
             </div>
 
             <div class="col-6 col-lg-3">
-                <div class="home-stat-card">
+                <a href="#live-notices" class="home-stat-card text-decoration-none">
                     <div class="home-stat-icon warning">
-                        <i class="bi bi-wallet2"></i>
+                        <i class="bi bi-people"></i>
                     </div>
                     <div>
-                        <span>Stay Updated</span>
-                        <h4>Rent & Payments</h4>
+                        <span>Community &amp; Rent</span>
+                        <h4>{{ active_tenants_count }} Residents • {{ paid_payments_count }} Paid</h4>
                     </div>
-                </div>
+                </a>
             </div>
 
             <div class="col-6 col-lg-3">
-                <div class="home-stat-card">
+                <a href="#apk-download-section" class="home-stat-card text-decoration-none">
                     <div class="home-stat-icon info">
-                        <i class="bi bi-chat-left-text"></i>
+                        <i class="bi bi-android2"></i>
                     </div>
                     <div>
-                        <span>Get Support</span>
-                        <h4>Complaints</h4>
+                        <span>Mobile APK</span>
+                        <h4>Download App {% if apk_size_mb %}({{ apk_size_mb }} MB){% endif %}</h4>
+                    </div>
+                </a>
+            </div>
+
+        </div>
+    </div>
+</section>
+
+
+<!-- ==================== LIVE PG PROPERTIES DATA ==================== -->
+<section id="live-pgs" class="home-live-data-section">
+    <div class="container">
+        <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
+            <div>
+                <span class="home-section-badge">
+                    <i class="bi bi-database-check me-1"></i>
+                    Live Database Records
+                </span>
+                <h2 class="section-title mt-2 mb-1">
+                    Available PG Properties
+                </h2>
+                <p class="text-muted mb-0">
+                    Real-time data loaded directly from our SQLite database across Localhost, Render &amp; Vercel.
+                </p>
+            </div>
+            {% if user.is_authenticated and user.is_staff %}
+            <a href="{% url 'pg_list' %}" class="btn btn-primary btn-sm rounded-pill px-3 fw-semibold">
+                <i class="bi bi-pencil-square me-1"></i> Manage All PGs
+            </a>
+            {% endif %}
+        </div>
+
+        {% if pg_cards %}
+        <div class="row g-4">
+            {% for item in pg_cards %}
+            <div class="col-md-6 col-lg-4">
+                <div class="home-pg-card h-100">
+                    <div class="home-pg-image-wrap">
+                        <img src="{{ item.image_url }}" alt="{{ item.obj.name }}" loading="lazy">
+                        <span class="home-pg-city-badge">
+                            <i class="bi bi-geo-alt-fill me-1"></i>{{ item.obj.city }}
+                        </span>
+                        <span class="home-pg-beds-badge {% if item.available_beds > 0 %}bg-success{% else %}bg-secondary{% endif %}">
+                            {% if item.available_beds > 0 %}
+                                {{ item.available_beds }} Beds Free
+                            {% else %}
+                                Full / Check Rooms
+                            {% endif %}
+                        </span>
+                    </div>
+                    <div class="p-4 d-flex flex-column flex-grow-1">
+                        <h5 class="fw-bold text-dark mb-1">{{ item.obj.name }}</h5>
+                        <p class="text-muted small mb-2">
+                            <i class="bi bi-pin-map me-1 text-primary"></i>{{ item.obj.address|truncatechars:85 }}
+                        </p>
+                        {% if item.obj.description %}
+                        <p class="small text-secondary mb-3">{{ item.obj.description|truncatechars:95 }}</p>
+                        {% endif %}
+                        <div class="mt-auto pt-3 border-top d-flex justify-content-between align-items-center small">
+                            <span class="fw-semibold text-primary">
+                                <i class="bi bi-door-closed me-1"></i>{{ item.room_count }} Rooms ({{ item.total_beds }} Beds)
+                            </span>
+                            <span class="text-dark fw-semibold">
+                                <i class="bi bi-telephone me-1 text-success"></i>{{ item.obj.contact_number }}
+                            </span>
+                        </div>
                     </div>
                 </div>
             </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="alert alert-light border rounded-4 p-4 text-center">
+            <i class="bi bi-building fs-3 text-muted d-block mb-2"></i>
+            <strong>No PG properties added yet.</strong> Login as Admin to add your first PG.
+        </div>
+        {% endif %}
+    </div>
+</section>
 
+
+<!-- ==================== LIVE ROOMS & NOTICES ==================== -->
+<section id="live-rooms" class="home-live-rooms-section">
+    <div class="container">
+        <div class="row g-4">
+            <!-- ROOMS TABLE -->
+            <div class="col-lg-7">
+                <div class="home-data-panel h-100">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <div>
+                            <span class="home-green-badge">
+                                <i class="bi bi-door-open me-1"></i> Live Room Inventory
+                            </span>
+                            <h4 class="fw-bold mt-2 mb-0">Rooms &amp; Bed Availability</h4>
+                        </div>
+                        <span class="badge bg-dark-subtle text-dark rounded-pill px-3 py-2">
+                            {{ room_count }} Rooms
+                        </span>
+                    </div>
+
+                    {% if rooms_list %}
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>PG Property</th>
+                                    <th>Room</th>
+                                    <th>Floor</th>
+                                    <th>Type</th>
+                                    <th>Beds</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for room in rooms_list %}
+                                <tr>
+                                    <td class="fw-semibold">{{ room.pg.name }}</td>
+                                    <td>#{{ room.room_number }}</td>
+                                    <td>Floor {{ room.floor }}</td>
+                                    <td>
+                                        <span class="badge bg-primary-subtle text-primary rounded-pill">
+                                            {{ room.room_type }}
+                                        </span>
+                                    </td>
+                                    <td>
+                                        {% if room.available_beds > 0 %}
+                                            <span class="badge bg-success-subtle text-success rounded-pill">
+                                                {{ room.available_beds }} / {{ room.total_beds }} Free
+                                            </span>
+                                        {% else %}
+                                            <span class="badge bg-danger-subtle text-danger rounded-pill">
+                                                0 / {{ room.total_beds }} Full
+                                            </span>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <p class="text-muted mb-0">No rooms configured yet.</p>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- ACTIVE NOTICES -->
+            <div class="col-lg-5" id="live-notices">
+                <div class="home-data-panel h-100">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <div>
+                            <span class="home-section-badge">
+                                <i class="bi bi-megaphone me-1"></i> Notice Board
+                            </span>
+                            <h4 class="fw-bold mt-2 mb-0">Latest Announcements</h4>
+                        </div>
+                        <span class="badge bg-primary-subtle text-primary rounded-pill px-3 py-2">
+                            {{ active_notices_count }} Active
+                        </span>
+                    </div>
+
+                    {% if notices_list %}
+                    <div class="d-flex flex-column gap-3">
+                        {% for notice in notices_list %}
+                        <div class="p-3 rounded-3 border bg-light-subtle">
+                            <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                                <strong class="text-dark">{{ notice.title }}</strong>
+                                <small class="text-muted text-nowrap">{{ notice.created_at|date:"d M Y" }}</small>
+                            </div>
+                            <p class="small text-secondary mb-0">{{ notice.message|truncatechars:140 }}</p>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% else %}
+                    <p class="text-muted mb-0">No active notices right now.</p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        {% if user.is_authenticated and user.is_staff and recent_tenants %}
+        <!-- ADMIN QUICK DATA PREVIEW -->
+        <div class="home-data-panel mt-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div>
+                    <span class="home-green-badge"><i class="bi bi-shield-lock me-1"></i> Admin Live Snapshot</span>
+                    <h4 class="fw-bold mt-2 mb-0">Recent Active Residents &amp; Payments</h4>
+                </div>
+                <div class="d-flex gap-2">
+                    <a href="{% url 'admin_download_db' %}" class="btn btn-warning btn-sm fw-semibold rounded-pill px-3">
+                        <i class="bi bi-database-down me-1"></i> Download Live db.sqlite3
+                    </a>
+                    <a href="{% url 'admin_dashboard' %}" class="btn btn-outline-primary btn-sm fw-semibold rounded-pill px-3">
+                        Open Admin Dashboard
+                    </a>
+                </div>
+            </div>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <h6 class="fw-bold text-muted text-uppercase small mb-2">Active Residents ({{ active_tenants_count }})</h6>
+                    <div class="list-group list-group-flush border rounded-3">
+                        {% for t in recent_tenants %}
+                        <div class="list-group-item d-flex justify-content-between align-items-center">
+                            <div>
+                                <strong>{{ t.full_name }}</strong>
+                                <small class="d-block text-muted">
+                                    {% if t.bed %}{{ t.bed.room.pg.name }} • Room {{ t.bed.room.room_number }}{% else %}Bed Unassigned{% endif %}
+                                </small>
+                            </div>
+                            <span class="badge bg-success-subtle text-success rounded-pill">₹{{ t.rent_amount }}</span>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <h6 class="fw-bold text-muted text-uppercase small mb-2">Recent Payments ({{ paid_payments_count }} Paid)</h6>
+                    <div class="list-group list-group-flush border rounded-3">
+                        {% for pay in recent_payments %}
+                        <div class="list-group-item d-flex justify-content-between align-items-center">
+                            <div>
+                                <strong>{{ pay.tenant.full_name }}</strong>
+                                <small class="d-block text-muted">{{ pay.payment_method }} • {{ pay.payment_date|date:"d M Y" }}</small>
+                            </div>
+                            <span class="badge {% if pay.status == 'Paid' %}bg-success{% else %}bg-warning text-dark{% endif %} rounded-pill">
+                                ₹{{ pay.amount }} ({{ pay.status }})
+                            </span>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% elif user.is_authenticated and my_tenant %}
+        <!-- TENANT QUICK STAY PREVIEW -->
+        <div class="home-data-panel mt-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+                <div>
+                    <span class="home-green-badge"><i class="bi bi-person-check me-1"></i> Your Stay Summary</span>
+                    <h4 class="fw-bold mt-2 mb-1">Welcome back, {{ my_tenant.full_name }}</h4>
+                    <p class="text-muted mb-0 small">
+                        {% if my_tenant.bed %}
+                            {{ my_tenant.bed.room.pg.name }} • Room {{ my_tenant.bed.room.room_number }} (Bed {{ my_tenant.bed.bed_number }}) • Monthly Rent ₹{{ my_tenant.rent_amount }}
+                        {% else %}
+                            Monthly Rent ₹{{ my_tenant.rent_amount }} • Bed assignment pending
+                        {% endif %}
+                    </p>
+                </div>
+                <a href="{% url 'tenant_dashboard' %}" class="btn btn-primary rounded-pill px-4 fw-semibold">
+                    Open My Dashboard <i class="bi bi-arrow-right ms-1"></i>
+                </a>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</section>
+
+
+<!-- ==================== ANDROID APK DOWNLOAD SECTION ==================== -->
+<section id="apk-download-section" class="home-apk-section">
+    <div class="container">
+        <div class="home-apk-card">
+            <div class="row align-items-center g-4">
+                <div class="col-lg-8">
+                    <span class="badge bg-warning text-dark rounded-pill px-3 py-2 mb-3 fw-bold">
+                        <i class="bi bi-android2 me-1"></i> Official Android App (APK)
+                    </span>
+                    <h3 class="fw-bold text-white mb-2">
+                        Install PG Management Application on Your Mobile
+                    </h3>
+                    <p class="text-light opacity-75 mb-3">
+                        Direct mobile access to your PG records. Works seamlessly with <strong>Localhost (Wi-Fi)</strong>,
+                        <strong>Render</strong>, and <strong>Vercel</strong> using our Smart Auto Server Switcher.
+                    </p>
+                    <div class="d-flex flex-wrap gap-2 small text-light">
+                        <span class="apk-feature-pill"><i class="bi bi-hdd-network me-1"></i> Localhost Wi-Fi &amp; USB Mode</span>
+                        <span class="apk-feature-pill"><i class="bi bi-cloud-check me-1"></i> Render &amp; Vercel Sync</span>
+                        <span class="apk-feature-pill"><i class="bi bi-file-earmark-pdf me-1"></i> Direct PDF Downloads</span>
+                        <span class="apk-feature-pill"><i class="bi bi-shield-lock me-1"></i> SMS Forgot Password</span>
+                    </div>
+                </div>
+                <div class="col-lg-4 text-lg-end">
+                    {% if apk_available %}
+                    <a href="{% url 'download_android_app' %}"
+                       class="btn btn-warning btn-lg fw-bold px-4 py-3 rounded-4 shadow w-100 w-lg-auto text-dark">
+                        <i class="bi bi-download me-2"></i>
+                        Download PGManagement.apk
+                    </a>
+                    <div class="small text-light opacity-75 mt-2">
+                        Version Updated • {{ apk_size_mb }} MB • Direct Chrome Install
+                    </div>
+                    {% else %}
+                    <span class="btn btn-secondary disabled rounded-4 px-4 py-3">
+                        APK Preparing...
+                    </span>
+                    {% endif %}
+                </div>
+            </div>
         </div>
     </div>
 </section>
@@ -674,6 +966,105 @@ Home | PG Management System
 .home-feature-icon.info {
     background: #eff6ff;
     color: #0284c7;
+}
+
+/* LIVE HOME DATA SECTIONS */
+.home-live-data-section {
+    padding: 70px 0 40px;
+    background: #f8fafc;
+}
+
+.home-live-rooms-section {
+    padding: 30px 0 70px;
+    background: #f8fafc;
+}
+
+.home-pg-card {
+    display: flex;
+    flex-direction: column;
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 20px;
+    overflow: hidden;
+    box-shadow: 0 10px 30px rgba(15, 23, 42, 0.06);
+    transition: transform .25s ease, box-shadow .25s ease;
+}
+
+.home-pg-card:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 20px 45px rgba(15, 23, 42, 0.11);
+}
+
+.home-pg-image-wrap {
+    position: relative;
+    height: 195px;
+    overflow: hidden;
+    background: #0f172a;
+}
+
+.home-pg-image-wrap img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: transform .5s ease;
+}
+
+.home-pg-card:hover .home-pg-image-wrap img {
+    transform: scale(1.05);
+}
+
+.home-pg-city-badge {
+    position: absolute;
+    left: 12px;
+    top: 12px;
+    background: rgba(15, 23, 42, 0.85);
+    color: #fff;
+    font-size: .74rem;
+    font-weight: 700;
+    padding: 5px 11px;
+    border-radius: 999px;
+    backdrop-filter: blur(6px);
+}
+
+.home-pg-beds-badge {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    color: #fff;
+    font-size: .74rem;
+    font-weight: 700;
+    padding: 5px 11px;
+    border-radius: 999px;
+}
+
+.home-data-panel {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 20px;
+    padding: 24px;
+    box-shadow: 0 10px 30px rgba(15, 23, 42, 0.05);
+}
+
+.home-apk-section {
+    padding: 15px 0 65px;
+    background: #f8fafc;
+}
+
+.home-apk-card {
+    border-radius: 24px;
+    padding: 36px;
+    background: linear-gradient(135deg, #0f172a 0%, #0f766e 55%, #047857 100%);
+    box-shadow: 0 22px 50px rgba(4, 120, 87, 0.25);
+}
+
+.apk-feature-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.18);
 }
 
 /* FEATURES */
