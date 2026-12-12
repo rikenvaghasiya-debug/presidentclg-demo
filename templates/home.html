@@ -58,13 +58,6 @@ Home | PG Management System
                             Login
                         </a>
                     {% endif %}
-                    {% if apk_available %}
-                        <a href="{% url 'download_android_app' %}"
-                           class="btn btn-primary btn-custom px-4 hide-in-android-app">
-                            <i class="bi bi-android2 me-2"></i>
-                            Download APK
-                        </a>
-                    {% endif %}
                 </div>
 
                 <!-- TRUST ITEMS -->
@@ -164,13 +157,13 @@ Home | PG Management System
             </div>
 
             <div class="col-6 col-lg-3">
-                <a href="#apk-download-section" class="home-stat-card text-decoration-none">
+                <a href="#live-notices" class="home-stat-card text-decoration-none">
                     <div class="home-stat-icon info">
-                        <i class="bi bi-android2"></i>
+                        <i class="bi bi-megaphone"></i>
                     </div>
                     <div>
-                        <span>Mobile APK</span>
-                        <h4>Download App {% if apk_size_mb %}({{ apk_size_mb }} MB){% endif %}</h4>
+                        <span>Announcements</span>
+                        <h4>{{ active_notices_count }} Active Notices</h4>
                     </div>
                 </a>
             </div>
@@ -423,50 +416,6 @@ Home | PG Management System
             </div>
         </div>
         {% endif %}
-    </div>
-</section>
-
-
-<!-- ==================== ANDROID APK DOWNLOAD SECTION ==================== -->
-<section id="apk-download-section" class="home-apk-section hide-in-android-app">
-    <div class="container">
-        <div class="home-apk-card">
-            <div class="row align-items-center g-4">
-                <div class="col-lg-8">
-                    <span class="apk-badge-pill mb-3">
-                        <i class="bi bi-android2 me-1"></i> Official Mobile Application (APK)
-                    </span>
-                    <h3 class="fw-bold text-white mb-2">
-                        Install PG Management Application on Your Mobile
-                    </h3>
-                    <p class="text-light opacity-75 mb-3">
-                        Get instant mobile access to PG properties, room availability, rent payments, receipts, notices, and profile management — always updated in real time.
-                    </p>
-                    <div class="d-flex flex-wrap gap-2 small text-light">
-                        <span class="apk-feature-pill"><i class="bi bi-building-check me-1"></i> Live PG &amp; Room Availability</span>
-                        <span class="apk-feature-pill"><i class="bi bi-qr-code-scan me-1"></i> Fast UPI Rent &amp; Receipts</span>
-                        <span class="apk-feature-pill"><i class="bi bi-file-earmark-pdf me-1"></i> Direct PDF Downloads</span>
-                        <span class="apk-feature-pill"><i class="bi bi-shield-lock me-1"></i> Instant SMS Password Reset</span>
-                    </div>
-                </div>
-                <div class="col-lg-4 text-lg-end">
-                    {% if apk_available %}
-                    <a href="{% url 'download_android_app' %}"
-                       class="btn btn-light btn-lg fw-bold px-4 py-3 rounded-4 shadow w-100 w-lg-auto text-primary">
-                        <i class="bi bi-download me-2"></i>
-                        Download PGManagement.apk
-                    </a>
-                    <div class="small text-light opacity-75 mt-2">
-                        Latest Version • {{ apk_size_mb }} MB • Direct Mobile Install
-                    </div>
-                    {% else %}
-                    <span class="btn btn-secondary disabled rounded-4 px-4 py-3">
-                        APK Preparing...
-                    </span>
-                    {% endif %}
-                </div>
-            </div>
-        </div>
     </div>
 </section>
 

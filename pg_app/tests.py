@@ -273,7 +273,7 @@ class LocalSQLiteAndPDFExportTests(TestCase):
         )
         self.assertRedirects(r3, reverse('tenant_dashboard'))
 
-    def test_pg_images_distinct_and_home_shows_live_data_and_apk_link_and_sikka_payment(self):
+    def test_pg_images_distinct_and_home_shows_live_data_without_apk_button_and_sikka_payment(self):
         pg2 = PG.objects.create(
             name='Moonlight PG',
             address='456 West Road',
@@ -288,8 +288,9 @@ class LocalSQLiteAndPDFExportTests(TestCase):
         self.assertContains(home_resp, pg2.name)
         self.assertContains(home_resp, self.room.room_number)
         self.assertContains(home_resp, self.notice.title)
-        self.assertContains(home_resp, reverse('download_android_app'))
-        self.assertContains(home_resp, 'Download PGManagement.apk')
+        self.assertNotContains(home_resp, 'download-app')
+        self.assertNotContains(home_resp, 'Download APK')
+        self.assertNotContains(home_resp, 'Download PGManagement.apk')
 
         self.client.force_login(self.tenant_user)
         pay_resp = self.client.post(
