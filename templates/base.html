@@ -1657,6 +1657,10 @@
 </script>
 
 <script>
+if (navigator.userAgent && navigator.userAgent.indexOf("PGManagementAndroidApp") !== -1) {
+    document.body.classList.add("is-android-app");
+}
+
 document.addEventListener("click", function (e) {
     const target = e.target.closest(".btn, button, .nav-link");
     if (!target || target.disabled) return;

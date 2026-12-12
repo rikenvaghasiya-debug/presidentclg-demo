@@ -58,6 +58,13 @@ Home | PG Management System
                             Login
                         </a>
                     {% endif %}
+                    {% if apk_available %}
+                        <a href="{% url 'download_android_app' %}"
+                           class="btn btn-primary btn-custom px-4 hide-in-android-app">
+                            <i class="bi bi-android2 me-2"></i>
+                            Download APK
+                        </a>
+                    {% endif %}
                 </div>
 
                 <!-- TRUST ITEMS -->
@@ -74,7 +81,7 @@ Home | PG Management System
 
                     <span>
                         <i class="bi bi-shield-check"></i>
-                        SQLite Synced (Localhost • Render • Vercel)
+                        Live Updated PG Records
                     </span>
                 </div>
             </div>
@@ -186,7 +193,7 @@ Home | PG Management System
                     Available PG Properties
                 </h2>
                 <p class="text-muted mb-0">
-                    Real-time data loaded directly from our SQLite database across Localhost, Render &amp; Vercel.
+                    Real-time PG, Room &amp; Bed availability updated directly from the system database.
                 </p>
             </div>
             {% if user.is_authenticated and user.is_staff %}
@@ -421,37 +428,36 @@ Home | PG Management System
 
 
 <!-- ==================== ANDROID APK DOWNLOAD SECTION ==================== -->
-<section id="apk-download-section" class="home-apk-section">
+<section id="apk-download-section" class="home-apk-section hide-in-android-app">
     <div class="container">
         <div class="home-apk-card">
             <div class="row align-items-center g-4">
                 <div class="col-lg-8">
-                    <span class="badge bg-warning text-dark rounded-pill px-3 py-2 mb-3 fw-bold">
-                        <i class="bi bi-android2 me-1"></i> Official Android App (APK)
+                    <span class="apk-badge-pill mb-3">
+                        <i class="bi bi-android2 me-1"></i> Official Mobile Application (APK)
                     </span>
                     <h3 class="fw-bold text-white mb-2">
                         Install PG Management Application on Your Mobile
                     </h3>
                     <p class="text-light opacity-75 mb-3">
-                        Direct mobile access to your PG records. Works seamlessly with <strong>Localhost (Wi-Fi)</strong>,
-                        <strong>Render</strong>, and <strong>Vercel</strong> using our Smart Auto Server Switcher.
+                        Get instant mobile access to PG properties, room availability, rent payments, receipts, notices, and profile management — always updated in real time.
                     </p>
                     <div class="d-flex flex-wrap gap-2 small text-light">
-                        <span class="apk-feature-pill"><i class="bi bi-hdd-network me-1"></i> Localhost Wi-Fi &amp; USB Mode</span>
-                        <span class="apk-feature-pill"><i class="bi bi-cloud-check me-1"></i> Render &amp; Vercel Sync</span>
+                        <span class="apk-feature-pill"><i class="bi bi-building-check me-1"></i> Live PG &amp; Room Availability</span>
+                        <span class="apk-feature-pill"><i class="bi bi-qr-code-scan me-1"></i> Fast UPI Rent &amp; Receipts</span>
                         <span class="apk-feature-pill"><i class="bi bi-file-earmark-pdf me-1"></i> Direct PDF Downloads</span>
-                        <span class="apk-feature-pill"><i class="bi bi-shield-lock me-1"></i> SMS Forgot Password</span>
+                        <span class="apk-feature-pill"><i class="bi bi-shield-lock me-1"></i> Instant SMS Password Reset</span>
                     </div>
                 </div>
                 <div class="col-lg-4 text-lg-end">
                     {% if apk_available %}
                     <a href="{% url 'download_android_app' %}"
-                       class="btn btn-warning btn-lg fw-bold px-4 py-3 rounded-4 shadow w-100 w-lg-auto text-dark">
+                       class="btn btn-light btn-lg fw-bold px-4 py-3 rounded-4 shadow w-100 w-lg-auto text-primary">
                         <i class="bi bi-download me-2"></i>
                         Download PGManagement.apk
                     </a>
                     <div class="small text-light opacity-75 mt-2">
-                        Version Updated • {{ apk_size_mb }} MB • Direct Chrome Install
+                        Latest Version • {{ apk_size_mb }} MB • Direct Mobile Install
                     </div>
                     {% else %}
                     <span class="btn btn-secondary disabled rounded-4 px-4 py-3">
@@ -1054,8 +1060,21 @@ Home | PG Management System
 .home-apk-card {
     border-radius: 24px;
     padding: 36px;
-    background: linear-gradient(135deg, #0f172a 0%, #0f766e 55%, #047857 100%);
-    box-shadow: 0 22px 50px rgba(4, 120, 87, 0.25);
+    background: linear-gradient(135deg, #0f172a 0%, #172554 50%, #312e81 100%);
+    border: 1px solid rgba(165, 180, 252, 0.20);
+    box-shadow: 0 22px 50px rgba(49, 46, 129, 0.25);
+}
+
+.apk-badge-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 8px 15px;
+    border-radius: 999px;
+    background: rgba(99, 102, 241, 0.28);
+    border: 1px solid rgba(165, 180, 252, 0.35);
+    color: #e0e7ff;
+    font-size: 0.78rem;
+    font-weight: 800;
 }
 
 .apk-feature-pill {
@@ -1065,6 +1084,10 @@ Home | PG Management System
     border-radius: 999px;
     background: rgba(255, 255, 255, 0.12);
     border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+body.is-android-app .hide-in-android-app {
+    display: none !important;
 }
 
 /* FEATURES */
